@@ -12,6 +12,7 @@ produce in a year, then design a wind farm and see how much energy the wakes cos
 | **Single Turbine** | Wind rose and Weibull fit for any site, a turbine catalog or your own power curve, yearly energy and capacity factor |
 | **Wind Farm Design** | Up to 60 turbines on a grid or placed by hand, four wake models, energy and wake loss per turbine, interactive wake map |
 | **3D View** | The same wakes as a 3D volume around the farm, with flow streaks and section planes |
+| **Atlas** | How a farm's angle, spacing and shape change its wake loss, pre-run for every direction in four wake models |
 | **Wiki** | The physics behind each number, with interactive figures |
 
 ![3D wake view](docs/wake-3d.png)
@@ -59,6 +60,9 @@ On Windows the Python path is `.venv\Scripts\python`, so start the API with
 covers non-commercial sites and pauses at its monthly limit. Without a key, visitors enter coordinates instead.
 
 **After changing npm packages:** run `npm run licenses` to rebuild `public/licenses.txt`.
+
+**Atlas data:** the files in `public/atlas/` are built by `backend/scripts/build_atlas.py`. Run it with `layouts` after
+changing a wake model or turbine preset (a test fails until you do), or with `roses` to fetch the wind roses again.
 
 **Checks:** `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and in `backend/`
 `.venv/bin/python -m pytest`.

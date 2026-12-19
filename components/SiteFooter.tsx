@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
-const link = "text-blueprint-600 underline-offset-2 hover:underline";
+const link = "text-blueprint-600 underline-offset-2 hover:underline in-data-dark:text-haze-100 in-data-dark:underline in-data-dark:hover:text-white";
 
 function Out({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -11,7 +12,7 @@ function Out({ href, children }: { href: string; children: ReactNode }) {
 }
 
 function Title({ children }: { children: ReactNode }) {
-  return <span className="mr-2 font-mono text-[11px] tracking-wide text-ink-900 uppercase">{children}</span>;
+  return <span className="mr-2 font-mono text-[11px] tracking-wide text-ink-900 uppercase in-data-dark:text-wind-300">{children}</span>;
 }
 
 function Pair({ children }: { children: [ReactNode, ReactNode] }) {
@@ -27,9 +28,12 @@ function Pair({ children }: { children: [ReactNode, ReactNode] }) {
 }
 
 /** Credits for every page. */
-export function SiteFooter() {
+export function SiteFooter({ dark = false }: { dark?: boolean }) {
   return (
-    <footer className="border-t border-paper-200 bg-paper-50 pb-[env(safe-area-inset-bottom)] text-ink-600">
+    <footer
+      data-dark={dark || undefined}
+      className={cn("border-t pb-[env(safe-area-inset-bottom)]", dark ? "border-night-700 text-haze-300" : "border-paper-200 bg-paper-50 text-ink-600")}
+    >
       <div className="mx-auto max-w-[1480px] space-y-3 px-4 py-8 text-sm leading-relaxed sm:px-6">
         <p>
           <Title>Simulation engine</Title>

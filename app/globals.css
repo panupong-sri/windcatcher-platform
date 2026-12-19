@@ -87,6 +87,16 @@
   --color-wind-600: #148a80;
   --color-wind-700: #0e6e66;
 
+  /* Wind Atlas (dark page): night = surfaces, haze = text */
+  --color-night-950: #060d18;
+  --color-night-900: #0b1626;
+  --color-night-800: #12213a;
+  --color-night-700: #1d3150;
+  --color-night-600: #2f4868;
+  --color-haze-100: #e9eff8;
+  --color-haze-300: #b3c1d4;
+  --color-haze-400: #8c9eb7;
+
   --color-positive: #1f9d6b;
   --color-negative: #b3462f;
 }

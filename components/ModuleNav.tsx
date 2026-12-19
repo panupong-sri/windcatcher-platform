@@ -9,11 +9,13 @@ const PANELS = [
   { href: "/", label: "Single Turbine" },
   { href: "/farm", label: "Wind Farm Design" },
   { href: "/3d", label: "3D View" },
+  { href: "/atlas", label: "Atlas" },
   { href: "/wiki", label: "Wiki" },
 ];
 
 export function ModuleNav() {
   const pathname = usePathname();
+  const dark = pathname === "/atlas";
 
   const row = useRef<HTMLElement>(null);
 
@@ -39,7 +41,13 @@ export function ModuleNav() {
             aria-current={active ? "page" : undefined}
             className={cn(
               "shrink-0 border px-3 py-1.5 md:max-lg:px-2 pointer-coarse:py-2.5 font-mono text-xs tracking-wide uppercase transition-colors",
-              active ? "border-wind-500 bg-wind-50 text-wind-700" : "border-transparent text-ink-600 hover:text-wind-700"
+              active
+                ? dark
+                  ? "border-wind-500 bg-wind-500/15 text-wind-300"
+                  : "border-wind-500 bg-wind-50 text-wind-700"
+                : dark
+                  ? "border-transparent text-haze-300 hover:text-wind-300"
+                  : "border-transparent text-ink-600 hover:text-wind-700"
             )}
           >
             {p.label}

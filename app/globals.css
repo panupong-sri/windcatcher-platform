@@ -1,0 +1,259 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "leaflet/dist/leaflet.css";
+@import "katex/dist/katex.min.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  /* shadcn semantic tokens, mapped onto the blueprint palette */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-plex-mono);
+  --font-heading: var(--font-space-grotesk);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Blueprint design tokens — available as bg-blueprint-500, text-wind-700, etc. */
+  --color-blueprint-50: #eff5fb;
+  --color-blueprint-100: #dceaf7;
+  --color-blueprint-200: #b8d4ef;
+  --color-blueprint-300: #8ab8e3;
+  --color-blueprint-400: #5495d2;
+  --color-blueprint-500: #2f73b8;
+  --color-blueprint-600: #1e5690;
+  --color-blueprint-700: #17436f;
+  --color-blueprint-800: #123553;
+  --color-blueprint-900: #0d2740;
+
+  --color-paper-0: #fbfcfe;
+  --color-paper-50: #f4f7fb;
+  --color-paper-100: #e9eef5;
+  --color-paper-200: #d8e1ec;
+  --color-paper-300: #b9c6d6;
+  --color-ink-400: #667285;
+  --color-ink-500: #566375;
+  --color-ink-600: #3c4859;
+  --color-ink-700: #2a3543;
+  --color-ink-900: #17202b;
+
+  --color-solar-50: #fff7ec;
+  --color-solar-100: #ffeac7;
+  --color-solar-300: #f6b94d;
+  --color-solar-500: #e28a1e;
+  --color-solar-600: #c06a0e;
+  --color-solar-700: #96500a;
+
+  --color-wind-50: #eafbfa;
+  --color-wind-100: #cdf3ef;
+  --color-wind-300: #5fd0c6;
+  --color-wind-500: #1ca89c;
+  --color-wind-600: #148a80;
+  --color-wind-700: #0e6e66;
+
+  --color-positive: #1f9d6b;
+  --color-negative: #b3462f;
+}
+
+:root {
+  --background: var(--color-paper-0);
+  --foreground: var(--color-ink-900);
+  --card: #ffffff;
+  --card-foreground: var(--color-ink-900);
+  --popover: #ffffff;
+  --popover-foreground: var(--color-ink-900);
+  --primary: var(--color-blueprint-600);
+  --primary-foreground: var(--color-paper-0);
+  --secondary: var(--color-paper-100);
+  --secondary-foreground: var(--color-ink-900);
+  --muted: var(--color-paper-50);
+  --muted-foreground: var(--color-ink-600);
+  --accent: var(--color-wind-50);
+  --accent-foreground: var(--color-wind-700);
+  --destructive: var(--color-negative);
+  --border: var(--color-paper-200);
+  --input: var(--color-paper-200);
+  --ring: var(--color-blueprint-500);
+  --chart-1: var(--color-blueprint-500);
+  --chart-2: var(--color-solar-500);
+  --chart-3: var(--color-positive);
+  --chart-4: var(--color-negative);
+  --chart-5: var(--color-wind-500);
+  --radius: 0.4rem;
+  --sidebar: var(--color-paper-50);
+  --sidebar-foreground: var(--color-ink-900);
+  --sidebar-primary: var(--color-blueprint-600);
+  --sidebar-primary-foreground: var(--color-paper-0);
+  --sidebar-accent: var(--color-paper-100);
+  --sidebar-accent-foreground: var(--color-ink-900);
+  --sidebar-border: var(--color-paper-200);
+  --sidebar-ring: var(--color-blueprint-500);
+}
+
+/* Light-mode only for now — visualizations are designed against
+   a light "drafting paper" background. .dark is left equal to :root on purpose
+   so nothing breaks if a future global dark-mode toggle is added. */
+.dark {
+  --background: var(--color-paper-0);
+  --foreground: var(--color-ink-900);
+  --card: #ffffff;
+  --card-foreground: var(--color-ink-900);
+  --popover: #ffffff;
+  --popover-foreground: var(--color-ink-900);
+  --primary: var(--color-blueprint-600);
+  --primary-foreground: var(--color-paper-0);
+  --secondary: var(--color-paper-100);
+  --secondary-foreground: var(--color-ink-900);
+  --muted: var(--color-paper-50);
+  --muted-foreground: var(--color-ink-600);
+  --accent: var(--color-wind-50);
+  --accent-foreground: var(--color-wind-700);
+  --destructive: var(--color-negative);
+  --border: var(--color-paper-200);
+  --input: var(--color-paper-200);
+  --ring: var(--color-blueprint-500);
+  --chart-1: var(--color-blueprint-500);
+  --chart-2: var(--color-solar-500);
+  --chart-3: var(--color-positive);
+  --chart-4: var(--color-negative);
+  --chart-5: var(--color-wind-500);
+  --sidebar: var(--color-paper-50);
+  --sidebar-foreground: var(--color-ink-900);
+  --sidebar-primary: var(--color-blueprint-600);
+  --sidebar-primary-foreground: var(--color-paper-0);
+  --sidebar-accent: var(--color-paper-100);
+  --sidebar-accent-foreground: var(--color-ink-900);
+  --sidebar-border: var(--color-paper-200);
+  --sidebar-ring: var(--color-blueprint-500);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+    /* Short pages have no scrollbar; keep its space so the header never shifts. */
+    scrollbar-gutter: stable;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading;
+  }
+}
+
+/* ── Blueprint motifs ───────────────────────────────────────────────────── */
+
+@layer components {
+  .bg-blueprint-grid {
+    background-image:
+      repeating-linear-gradient(
+        to right,
+        var(--color-paper-200) 0 1px,
+        transparent 1px 96px
+      ),
+      repeating-linear-gradient(
+        to bottom,
+        var(--color-paper-200) 0 1px,
+        transparent 1px 96px
+      ),
+      repeating-linear-gradient(
+        to right,
+        var(--color-paper-100) 0 1px,
+        transparent 1px 16px
+      ),
+      repeating-linear-gradient(
+        to bottom,
+        var(--color-paper-100) 0 1px,
+        transparent 1px 16px
+      );
+    background-color: var(--color-paper-0);
+  }
+
+  .shadow-draft {
+    box-shadow: 2px 2px 0 var(--color-paper-200);
+  }
+
+  .shadow-draft-accent {
+    box-shadow: 2px 2px 0 var(--color-wind-300);
+  }
+}
+
+/* ── Touch screens ──────────────────────────────────────────────────────── */
+
+/* Unlayered, so these win over the compact utility classes used for a mouse. */
+@media (pointer: coarse) {
+  /* Safari zooms the page when a field with smaller text gets focus. */
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea,
+  [data-slot="select-trigger"] {
+    font-size: 16px;
+    min-height: 40px;
+  }
+
+  input[type="range"] {
+    height: 32px;
+  }
+
+  /* Controls that are small on purpose enlarge their hit area instead. */
+  button:not([role="switch"], [data-compact]) {
+    min-height: 40px;
+  }
+
+  [data-slot="button"][data-size^="icon"] {
+    min-width: 40px;
+  }
+
+  [data-slot="select-item"] {
+    min-height: 40px;
+  }
+}
+
+/* 3D scenes: swiping up or down scrolls the page, sideways turns the view.
+   Has to beat the inline style that OrbitControls sets. */
+.scene-touch,
+.scene-touch * {
+  touch-action: pan-y !important;
+}

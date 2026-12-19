@@ -1,0 +1,103 @@
+# WindCatcher
+
+Read the wind climate anywhere in the world, estimate what one turbine would
+produce in a year, then design a wind farm and see how much energy the wakes cost.
+
+![Wake map of a 16-turbine farm](docs/wake-map.png)
+
+## What it does
+
+| Tab | Purpose |
+|---|---|
+| **Single Turbine** | Wind rose and Weibull fit for any site, a turbine catalog or your own power curve, yearly energy and capacity factor |
+| **Wind Farm Design** | Up to 60 turbines on a grid or placed by hand, four wake models, energy and wake loss per turbine, interactive wake map |
+| **3D View** | The same wakes as a 3D volume around the farm, with flow streaks and section planes |
+| **Wiki** | The physics behind each number, with interactive figures |
+
+![3D wake view](docs/wake-3d.png)
+
+## How it works
+
+```
+Browser (Next.js, TypeScript)            API (Flask, PyWake)
+  site map, forms, charts        ──────▶   /resource     ERA5 wind from Open-Meteo, Weibull fit
+  farm layout editor                       /turbines     catalog and custom power curves
+  3D wake rendering (three.js)             /simulate     yearly energy with wake losses
+  saved turbines (localStorage)            /flow-map     wind speed at one height
+                                           /flow-volume  wind speed in 3D
+```
+
+The API keeps no user data. Designs and custom turbines stay in the visitor's browser.
+
+## Run it locally
+
+You need Node.js 22 (22.12 or newer) and Python 3.11 or newer.
+
+**One click:** open `Start WindCatcher.command` (macOS) or `Start WindCatcher.bat`
+(Windows). The first run installs everything.
+
+**By hand:**
+
+```bash
+npm ci
+cp .env.example .env.local
+
+cd backend
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+cp .env.example .env
+cd ..
+
+npm run dev:all     # web on http://localhost:3002, API on http://localhost:8082
+```
+
+On Windows the Python path is `.venv\Scripts\python`, so start the API with
+`cd backend` and `.venv\Scripts\python run.py`, and the web app with `npm run dev`.
+
+**Satellite map:** create a free key at [cloud.maptiler.com](https://cloud.maptiler.com) and set it as
+`NEXT_PUBLIC_MAPTILER_KEY` in `.env.local`. In the key's settings, allow only your own site's address. The free plan
+covers non-commercial sites and pauses at its monthly limit. Without a key, visitors enter coordinates instead.
+
+**After changing npm packages:** run `npm run licenses` to rebuild `public/licenses.txt`.
+
+**Checks:** `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and in `backend/`
+`.venv/bin/python -m pytest`.
+
+## Deploy for free
+
+The project is set up to run in one Vercel project. `vercel.json` defines two services: the Next.js site, and the
+Flask API under `/api`. Vercel Services is in beta.
+
+1. Push this folder to its own GitHub repository.
+2. In Vercel, choose Add New → Project and select the repository. Keep the project root and the detected settings.
+3. Add the environment variable `NEXT_PUBLIC_MAPTILER_KEY` with your MapTiler key. Don't set
+   `NEXT_PUBLIC_API_BASE_URL`: the site uses `/api` by itself.
+4. If the API build is refused for its size, add `VERCEL_SUPPORT_LARGE_FUNCTIONS` with the value `1`. The Python
+   packages take about 500 MB.
+5. In MapTiler, allow your Vercel address and `localhost`. The key is visible in the browser.
+
+**Wind data limits:** Open-Meteo's free API is for non-commercial use and allows 10,000 calls a day, 5,000 an hour and
+600 a minute, counted per IP address. Three years of data for one new site counts as many calls. Hosts such as Vercel
+share addresses between customers, so the limit can arrive sooner. The API caches recent sites, lets Vercel's CDN keep
+the wind roses, and tells visitors when the limit is reached.
+
+## Accuracy
+
+- Wind comes from the ERA5 reanalysis for 2021–2023. It is a model on a coarse grid, so hills, coasts and forests
+  near the site are not resolved. Use it to compare sites, not to finance a project.
+- Speeds at 10 m and 100 m are extrapolated to hub height with a power law.
+- Turbulence intensity is an assumption (10% unless you change it), not data for the site.
+- Energy includes wake losses only. Downtime, electrical losses and air density are not included.
+- All turbines in a farm are the same type, on flat ground.
+
+## Credits and terms
+
+[Weather data by Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+from the Copernicus ERA5 reanalysis and extrapolated to hub height. Simulation and example turbines by
+[PyWake](https://topfarm.pages.windenergy.dtu.dk/PyWake/), DTU Wind. Licences of the software and typefaces are in
+`public/licenses.txt`. If you publish your own copy:
+
+- Keep the PyWake credit and the Open-Meteo link and licence in the footer.
+- MapTiler's free plan is for non-commercial sites only. Keep its credit and logo on the map.
+
+MIT License

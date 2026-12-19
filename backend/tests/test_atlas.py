@@ -123,3 +123,76 @@ def test_wind_lab_energy_matches_pywake(name, mean, k):
     sim = pywake_calc.build_wf_model('NOJ', site, wind_turbines.build_preset_turbine(name))(
         [0], [0], wd=[270], ws=np.arange(3, 25.01, 0.1))
     assert page == pytest.approx(1000 * float(sim.aep().sum()), rel=0.01)
+
+
+# --- World map -------------------------------------------------------------
+
+WORLD_PATH = ROOT / 'public/atlas/world.json'
+
+
+@pytest.fixture(scope='module')
+def world():
+    pytest.importorskip('numcodecs')
+    return json.loads(WORLD_PATH.read_text())
+
+
+def test_world_map_uses_the_current_turbines(world):
+    assert world['probe'] == atlas.world_probe(), 'run scripts/build_atlas.py world'
+
+
+@pytest.mark.parametrize('name', ['V80', 'LOWWIND'])
+@pytest.mark.parametrize('a,k', [(5.0, 2.2), (8.0, 1.7), (11.5, 2.6)])
+def test_world_energy_matches_pywake(name, a, k):
+    pytest.importorskip('numcodecs')
+    import world as builder
+    wt = wind_turbines.build_preset_turbine(name)
+    table = builder.capacity_table(atlas.CURVE_WS, np.array(atlas.turbine_entry(name)['powerKw']))
+    site = pywake_calc.build_site({'sectors': [{'freqPct': 100, 'weibullA': a, 'weibullK': k}]}, ti=atlas.TI)
+    ws = np.arange(0.125, 30, 0.25)
+    sim = pywake_calc.build_wf_model('NOJ', site, wt)([0], [0], wd=[270], ws=ws)
+    direct = float(sim.aep(normalize_probabilities=True).sum()) * 1e6 / (float(wt.power(15.0)) / 1000 * 8760)
+    ours = float(builder.capacity(table, np.array([a]), np.array([k]))[0])
+    assert ours == pytest.approx(direct, rel=0.01)
+
+
+def test_thin_air_counts_as_slower_wind():
+    pytest.importorskip('numcodecs')
+    import world as builder
+    assert builder.equivalent_scale(np.array([8.0]), np.array([1.225]))[0] == pytest.approx(8)
+    # Power follows density × speed³.
+    assert (builder.equivalent_scale(8.0, 0.98) / 8) ** 3 == pytest.approx(0.98 / 1.225)
+
+
+def test_windiest_land_leaves_out_the_sea():
+    pytest.importorskip('numcodecs')
+    import world as builder
+    a = np.full((200, 200), 6.0)
+    a[:, 100:] = 12.0  # sea
+    a[:20, :100] = 9.0  # a ridge on a tenth of the land
+    land = np.zeros((200, 200), bool)
+    land[:, :100] = True
+    table = {'V80': builder.capacity_table(atlas.CURVE_WS, np.array(atlas.turbine_entry('V80')['powerKw']))}
+    out = builder.measure(a, np.full_like(a, 2.0), np.full_like(a, 1.225), land, table)
+    assert out['wsTop'] == pytest.approx(9 * np.sqrt(np.pi) / 2, rel=1e-3)
+    assert out['ws'] == pytest.approx(6.3 * np.sqrt(np.pi) / 2, rel=1e-3)
+
+
+def test_world_map_is_complete_and_sensible(world):
+    cells = world['cells']
+    n = len(cells['owner'])
+    assert n > 14000 and len(world['countries']) > 160
+    columns = [cells['row'], cells['col'], cells['ws'], cells['wsTop'], cells['rugged'], *cells['months'],
+               *(c for t in cells['cf'].values() for c in t.values())]
+    assert all(len(c) == n for c in columns)
+    assert len(set(zip(cells['row'], cells['col']))) == n
+    assert np.all(np.array(cells['wsTop']) >= np.array(cells['ws']))
+    for t in cells['cf'].values():
+        # Where storms stop the turbine, the windiest land can make less.
+        worse = np.array(t['top']) < np.array(t['typical']) - 0.5
+        assert worse.mean() < 0.01 and np.all(np.array(cells['wsTop'])[worse] > 11)
+        assert max(t['top']) < 90
+    assert np.array(cells['months']).mean(axis=0) == pytest.approx(np.full(n, 100), abs=0.6)
+
+
+def test_atlas_files_stay_small():
+    assert sum(p.stat().st_size for p in (ROOT / 'public/atlas').iterdir()) < 10e6

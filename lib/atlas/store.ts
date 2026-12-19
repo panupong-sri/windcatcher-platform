@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import type { Layout, Model } from "./layout";
+import { DEFAULT_COSTS, type Costs } from "./lcoe";
+import type { Land, Layer, MapTurbine } from "./maps";
 import { lowestHub, type Turbine, type Wind } from "./wind";
 
 type AtlasState = {
@@ -47,4 +49,26 @@ export const useAtlasStore = create<AtlasState>()((set) => ({
   set: (patch) => set(patch),
   setRose: (rose) => set({ rose, from: null }),
   setTurn: (turn) => set({ turn: ((Math.round(turn) % 180) + 180) % 180 }),
+}));
+
+type MapState = {
+  layer: Layer;
+  land: Land;
+  turbine: MapTurbine;
+  /** Use each country's own financing cost in the LCOE. */
+  financed: boolean;
+  costs: Costs;
+  set: (patch: Partial<Pick<MapState, "layer" | "land" | "turbine" | "financed">>) => void;
+  setCosts: (patch: Partial<Costs>) => void;
+};
+
+/** Choices of the world map. Starts on the land a developer would pick. */
+export const useMapStore = create<MapState>()((set) => ({
+  layer: "cf",
+  land: "top",
+  turbine: "V80",
+  financed: false,
+  costs: DEFAULT_COSTS,
+  set: (patch) => set(patch),
+  setCosts: (patch) => set((s) => ({ costs: { ...s.costs, ...patch } })),
 }));

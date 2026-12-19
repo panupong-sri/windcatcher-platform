@@ -15,6 +15,48 @@ const ITEMS: [string, ReactNode][] = [
     "Wind speeds follow a Weibull distribution, multiplied by the turbine's power curve and checked against PyWake. Energy is before wakes, downtime and electrical losses. Wind changes with height by a power law, with one exponent for the whole year.",
   ],
   [
+    "Wind on the world map",
+    <>
+      <Out href="https://doi.org/10.11583/DTU.28955267">Global Wind Atlas 4</Out> by the Technical University of Denmark (DTU),{" "}
+      <Out href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Out>: mean wind climate at 100 m for 2008 to 2017 and air density. Its
+      250 m map is read here at about 500 m, with sea and large lakes left out, then summarised into 1° cells and turned into energy with this
+      app&apos;s power curves. DTU has not endorsed this page. Information obtained from the{" "}
+      <Out href="https://globalwindatlas.info">Global Wind Atlas version 4.0</Out>, a free, web-based application developed, owned and operated
+      by DTU and released in partnership with the World Bank Group, using data provided by Vortex and funding from ESMAP. Method:{" "}
+      <Out href="https://doi.org/10.1175/BAMS-D-21-0075.1">Davis et al., 2023</Out>.
+    </>,
+  ],
+  [
+    "How far to trust the map",
+    "The map compares regions. The wind model is least reliable in steep mountains, and it uses one combined distribution of wind speed for all directions. Thin air is counted as slower wind. “Windiest 10%” is the windiest tenth of the land in each cell, whether or not it can be built on. Ice sheets and glaciers are left out.",
+  ],
+  [
+    "Months on the world map",
+    <>
+      The share of each month comes from <Out href="https://power.larc.nasa.gov/">NASA POWER</Out> (MERRA-2 wind at 50 m, 2001 to 2025), and the
+      level from the Global Wind Atlas. One steadiness value is used for all months. Its grid is about 50 km, so mountain valleys and coasts may
+      follow a different calendar.
+    </>,
+  ],
+  [
+    "Costs on the world map",
+    <>
+      Build cost is the 2024 world average of $1,041 per kW for wind on land, and running cost the $38 per kW a year assumed for most countries
+      outside the OECD, both from IRENA&apos;s{" "}
+      <Out href="https://www.irena.org/Publications/2025/Jun/Renewable-Power-Generation-Costs-in-2024">Renewable Power Generation Costs in 2024</Out>.
+      Real costs differ by country. Country financing adds points to the discount rate, worked out from{" "}
+      <Out href="https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/ctryprem.html">Aswath Damodaran&apos;s country risk premiums</Out>,
+      January 2026, with 70% debt. Losses of 15% are our assumption. Grid connection beyond the project, taxes and subsidies are left out.
+    </>,
+  ],
+  [
+    "Borders",
+    <>
+      From <Out href="https://www.naturalearthdata.com/">Natural Earth</Out>, public domain. They show who controls an area in practice and are
+      not a statement about any border.
+    </>,
+  ],
+  [
     "Wake losses",
     <>
       Pre-run with <Out href="https://topfarm.pages.windenergy.dtu.dk/PyWake/">PyWake</Out> for every whole degree of wind direction and every
@@ -42,7 +84,7 @@ const ITEMS: [string, ReactNode][] = [
     "Turbines and land",
     "Power curves come from PyWake. The DTU 10 MW is a research design, not a product. The low-wind 3.35 MW is a generic turbine from PyWake's calculator with a 130 m rotor; the simulator has it too. The simulator's IEA 3.35 MW has the same size, but a simplified benchmark curve that gives much less energy in weak wind, so it isn't used here. The farm uses the Vestas V80 (2 MW, 80 m rotor, 70 m hub). Each turbine counts as using spacing × spacing of land. The stretched layout is 1.5 times longer one way and 1.5 times shorter the other. Closer than about 3 diameters, these models are least reliable.",
   ],
-  ["Not included", "Downtime, electrical losses, air density, hills, noise, and limits on where turbines may stand."],
+  ["Not included", "Noise, grid, and limits on where turbines may stand. The Wind lab and the layout chapter also leave out downtime, electrical losses, air density and hills."],
 ];
 
 export function SourcesChapter() {

@@ -3,8 +3,9 @@ import { useEffect } from "react";
 const SETTLE_MS = 4000;
 
 /** Keeps a linked chapter in place while the chapters above it load and grow,
- * until the page settles or the reader scrolls. */
-export function useChapterLinks() {
+ * until the page settles or the reader scrolls. `ready` turns true once the
+ * chapters are on the page. */
+export function useChapterLinks(ready: boolean) {
   useEffect(() => {
     let release = () => {};
 
@@ -40,5 +41,5 @@ export function useChapterLinks() {
       removeEventListener("hashchange", hold);
       document.removeEventListener("click", clicked);
     };
-  }, []);
+  }, [ready]);
 }

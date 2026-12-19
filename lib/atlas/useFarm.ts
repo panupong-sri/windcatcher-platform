@@ -5,7 +5,8 @@ import { decode, type Farm, type LayoutFile, type Rose } from "./layout";
 type Data = { farm: Farm; roses: Rose[]; turbines: TurbineFile };
 let pending: Promise<Data> | null = null;
 
-async function json<T>(name: string): Promise<T> {
+/** A file from public/atlas. */
+export async function json<T>(name: string): Promise<T> {
   const r = await fetch(`/atlas/${name}`);
   if (!r.ok) throw new Error(`${name}: ${r.status}`);
   return r.json();

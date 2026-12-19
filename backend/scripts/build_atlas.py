@@ -3,10 +3,11 @@
     .venv/bin/python scripts/build_atlas.py layouts   # PyWake runs, no internet
     .venv/bin/python scripts/build_atlas.py turbines  # preset power curves
     .venv/bin/python scripts/build_atlas.py roses     # wind roses from Open-Meteo
+    .venv/bin/python scripts/build_atlas.py world     # reads about 3 GB, stores 1 MB
 
 Rerun `layouts` after changing a wake model or the turbine presets, and
-`turbines` after changing the presets; tests/test_atlas.py fails while a file
-is out of date.
+`turbines` and `world` after changing the presets; tests/test_atlas.py fails
+while a file is out of date. `world` needs requirements-dev.txt.
 """
 import argparse
 import base64
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 
 from app.services import pywake_calc, wind_resource, wind_turbines  # noqa: E402
 
@@ -186,8 +187,25 @@ def build_roses():
     write('roses.json', roses)
 
 
+def build_world():
+    import world  # needs numcodecs, which the API doesn't install
+    curves = {}
+    for name in world.TURBINES:
+        curves[name] = (CURVE_WS, np.array(turbine_entry(name)['powerKw']))
+    # The probe lets a test notice that the turbines have changed since.
+    write('world.json', {**world.build(curves), 'probe': world_probe()})
+
+
+def world_probe():
+    """Capacity factor of each map turbine in one fixed wind, %."""
+    import world
+    wind = np.array([8.0]), np.array([2.0])
+    return {n: round(100 * float(world.capacity(world.capacity_table(CURVE_WS, np.array(turbine_entry(n)['powerKw'])), *wind)[0]), 3)
+            for n in world.TURBINES}
+
+
 if __name__ == '__main__':
-    builders = {'layouts': build_layouts, 'turbines': build_turbines, 'roses': build_roses}
+    builders = {'layouts': build_layouts, 'turbines': build_turbines, 'roses': build_roses, 'world': build_world}
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('what', choices=list(builders))
     builders[parser.parse_args().what]()

@@ -4,10 +4,12 @@
     .venv/bin/python scripts/build_atlas.py turbines  # preset power curves
     .venv/bin/python scripts/build_atlas.py roses     # wind roses from Open-Meteo
     .venv/bin/python scripts/build_atlas.py world     # reads about 3 GB, stores 1 MB
+    .venv/bin/python scripts/build_atlas.py thailand  # reads about 0.2 GB, stores 3 MB
+    .venv/bin/python scripts/build_atlas.py farms     # real Thai wind farms
 
 Rerun `layouts` after changing a wake model or the turbine presets, and
-`turbines` and `world` after changing the presets; tests/test_atlas.py fails
-while a file is out of date. `world` needs requirements-dev.txt.
+`turbines`, `world` and `thailand` after changing the presets; tests/test_atlas.py
+fails while a file is out of date. The last three need requirements-dev.txt.
 """
 import argparse
 import base64
@@ -22,6 +24,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 from app.services import pywake_calc, wind_resource, wind_turbines  # noqa: E402
 
 from py_wake.flow_map import Points  # noqa: E402
+from py_wake.wind_turbines.generic_wind_turbines import GenericWindTurbine  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[2] / 'public' / 'atlas'
 
@@ -95,7 +98,7 @@ def pack(values):
 def write(name, data):
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / name
-    path.write_text(json.dumps(data, separators=(',', ':')) + '\n')
+    path.write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False) + '\n')
     print(f'{path.name}: {path.stat().st_size / 1024:.0f} KB')
 
 
@@ -189,11 +192,33 @@ def build_roses():
 
 def build_world():
     import world  # needs numcodecs, which the API doesn't install
-    curves = {}
-    for name in world.TURBINES:
-        curves[name] = (CURVE_WS, np.array(turbine_entry(name)['powerKw']))
     # The probe lets a test notice that the turbines have changed since.
-    write('world.json', {**world.build(curves), 'probe': world_probe()})
+    write('world.json', {**world.build(map_curves(world.TURBINES)), 'probe': world_probe()})
+
+
+def map_curves(names):
+    return {name: (CURVE_WS, np.array(turbine_entry(name)['powerKw'])) for name in names}
+
+
+def build_thailand():
+    import thailand
+    data, files = thailand.build(map_curves(thailand.TURBINES))
+    write('thailand.json', {**data, 'probe': world_probe()})
+    (OUT / 'zoom').mkdir(exist_ok=True)
+    for key, content in files.items():
+        (OUT / 'zoom' / f'{key}.bin').write_bytes(content)
+        print(f'zoom/{key}.bin: {len(content) / 1024:.0f} KB')
+
+
+def generic_curve(rotor, hub, kw):
+    """Like the low-wind preset: PyWake's calculator for a given size."""
+    wt = GenericWindTurbine('generic', rotor, hub, kw, turbulence_intensity=TI, ws_cutin=3, ws_cutout=25)
+    return CURVE_WS, np.round(wt.power(CURVE_WS) / 1000, 1)
+
+
+def build_farms():
+    import thailand
+    write('farms.json', thailand.farms(generic_curve))
 
 
 def world_probe():
@@ -205,7 +230,8 @@ def world_probe():
 
 
 if __name__ == '__main__':
-    builders = {'layouts': build_layouts, 'turbines': build_turbines, 'roses': build_roses, 'world': build_world}
+    builders = {'layouts': build_layouts, 'turbines': build_turbines, 'roses': build_roses, 'world': build_world,
+                'thailand': build_thailand, 'farms': build_farms}
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('what', choices=list(builders))
     builders[parser.parse_args().what]()

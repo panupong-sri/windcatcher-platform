@@ -3,6 +3,7 @@
 import { useChapterLinks } from "@/lib/atlas/useChapterLinks";
 import { useFarm } from "@/lib/atlas/useFarm";
 import { LayoutChapter } from "./layout/LayoutChapter";
+import { ThailandChapter } from "./maps/ThailandChapter";
 import { WorldChapter } from "./maps/WorldChapter";
 import { SourcesChapter } from "./SourcesChapter";
 import { WindChapter } from "./wind/WindChapter";
@@ -10,6 +11,7 @@ import { WindChapter } from "./wind/WindChapter";
 const CHAPTERS = [
   ["wind-lab", "Wind lab"],
   ["world", "World"],
+  ["thailand", "Thailand"],
   ["layout", "Layout and wakes"],
   ["sources", "Sources and limits"],
 ];
@@ -24,7 +26,7 @@ export function AtlasPage() {
         <h1 className="text-3xl leading-tight font-semibold text-haze-100 sm:text-4xl">Wind Atlas</h1>
         <p className="mt-3 max-w-2xl text-base leading-relaxed text-haze-300">
           Small differences in wind become big differences in energy, and turbines take wind from each other. Start with one turbine, look
-          at the world, then build a farm.
+          at the world and zoom into Thailand, then build a farm.
         </p>
         <nav aria-label="Chapters" className="mt-5 flex flex-wrap gap-x-6 gap-y-1 text-sm">
           {CHAPTERS.map(([id, name]) => (
@@ -38,6 +40,7 @@ export function AtlasPage() {
         <>
           <WindChapter file={data.turbines} roses={data.roses} />
           <WorldChapter />
+          <ThailandChapter />
           <LayoutChapter farm={data.farm} roses={data.roses} />
         </>
       ) : failed ? (

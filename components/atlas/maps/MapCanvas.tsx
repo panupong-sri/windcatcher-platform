@@ -4,7 +4,7 @@ import { hoverEnd } from "@/lib/pointer";
 import { useEffect, useMemo, useRef } from "react";
 import { geoGraticule10, geoPath, type GeoProjection } from "d3-geo";
 import { glow } from "@/lib/atlas/color";
-import { brightness, latitude, longitude, position, type Layer, type World } from "@/lib/atlas/maps";
+import { brightness, latitude, longitude, position, type Layer, type Grid } from "@/lib/atlas/maps";
 import type { Outline } from "@/lib/atlas/useWorld";
 
 const EMPTY = [38, 52, 74];
@@ -16,7 +16,7 @@ type Raster = { W: number; H: number; cell: Int32Array; alpha: Uint8Array };
 
 /** Finds the map cell under every pixel once, so recolouring is only a lookup.
  * Works for projections where a row of pixels is one latitude. */
-function rasterize(grid: World, projection: GeoProjection, outline: Outline, width: number, height: number, ratio: number): Raster {
+function rasterize(grid: Grid, projection: GeoProjection, outline: Outline, width: number, height: number, ratio: number): Raster {
   const W = Math.round(width * ratio);
   const H = Math.round(height * ratio);
   const mask = document.createElement("canvas");
@@ -91,7 +91,7 @@ export function MapCanvas({
   tooltip,
   children,
 }: {
-  grid: World;
+  grid: Grid;
   outline: Outline;
   projection: GeoProjection;
   width: number;
@@ -216,7 +216,7 @@ export function MapCanvas({
   );
 }
 
-function cellShape(grid: World, cell: number): GeoJSON.LineString {
+function cellShape(grid: Grid, cell: number): GeoJSON.LineString {
   const [x, y, h] = [longitude(grid, cell), latitude(grid, cell), grid.step / 2];
   return { type: "LineString", coordinates: [[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h], [x - h, y - h]] };
 }

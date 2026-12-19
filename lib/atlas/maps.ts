@@ -27,6 +27,8 @@ export type World = {
     months: number[][];
   };
 };
+/** What drawing a map needs, for any set of owners. */
+export type Grid = Pick<World, "west" | "south" | "step" | "cells">;
 export type Finance = { updated: string; extra: Record<string, number> };
 
 export type Layer = "ws" | "cf" | "lcoe" | "season";
@@ -92,11 +94,11 @@ export const delivered = (cf: number, costs: Costs) => cf * (1 - costs.losses / 
 /** Cents per kWh at a capacity factor after losses. */
 export const lcoeAt = (factor: number, net: number) => factor / (net * 87.6);
 
-export const latitude = (world: World, cell: number) => world.south + (world.cells.row[cell] + 0.5) * world.step;
-export const longitude = (world: World, cell: number) => world.west + (world.cells.col[cell] + 0.5) * world.step;
+export const latitude = (world: Grid, cell: number) => world.south + (world.cells.row[cell] + 0.5) * world.step;
+export const longitude = (world: Grid, cell: number) => world.west + (world.cells.col[cell] + 0.5) * world.step;
 
 /** Relative land area of each cell: rows shrink towards the poles. */
-export const areas = (world: World) => world.cells.row.map((_, i) => Math.cos((latitude(world, i) * Math.PI) / 180));
+export const areas = (world: Grid) => world.cells.row.map((_, i) => Math.cos((latitude(world, i) * Math.PI) / 180));
 
 /** costFactor for each owner. NaN where financing has no data. */
 export function ownerFactors(costs: Costs, extras: (number | undefined)[] | null, owners: number): number[] {
@@ -105,7 +107,7 @@ export function ownerFactors(costs: Costs, extras: (number | undefined)[] | null
 }
 
 /** One layer's value for every cell. */
-export function layerValues({ cells }: World, layer: Layer, { land, turbine, costs }: View, factors: number[]): Float32Array {
+export function layerValues({ cells }: Grid, layer: Layer, { land, turbine, costs }: View, factors: number[]): Float32Array {
   const cf = cells.cf[turbine][land];
   return Float32Array.from(cells.owner, (owner, i) => {
     switch (layer) {
@@ -150,7 +152,7 @@ export function histogram(values: ArrayLike<number>, weights: number[], layer: L
 }
 
 /** Mean of a layer in each grid row, NaN for rows without land. */
-export function rowMeans(world: World, values: ArrayLike<number>): number[] {
+export function rowMeans(world: Grid, values: ArrayLike<number>): number[] {
   const sum: number[] = [];
   const count: number[] = [];
   world.cells.row.forEach((r, i) => {
@@ -163,7 +165,7 @@ export function rowMeans(world: World, values: ArrayLike<number>): number[] {
 
 /** Capacity factor of a V80 on typical land for each month, then each grid
  * row, after losses. */
-export function rowMonths(world: World, costs: Costs): number[][] {
+export function rowMonths(world: Grid, costs: Costs): number[][] {
   const cf = world.cells.cf.V80.typical;
   return world.cells.months.map((month) => rowMeans(world, month.map((share, i) => (delivered(cf[i], costs) * share) / 100)));
 }

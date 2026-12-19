@@ -3,6 +3,7 @@ import type { FeatureCollection, MultiLineString } from "geojson";
 import { feature, mesh } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import type { Finance, World } from "./maps";
+import { withMonths, type Farms, type ThailandFile } from "./thailand";
 import { json } from "./useFarm";
 
 export type Outline = { land: FeatureCollection; borders: MultiLineString };
@@ -14,24 +15,41 @@ function outline(topology: Topology): Outline {
   return { land: feature(topology, kept) as FeatureCollection, borders: mesh(topology, kept, (a, b) => a !== b) };
 }
 
-type Loaded = { data: World; finance: Finance; outline: Outline };
-let pending: Promise<Loaded> | null = null;
-
-function load(): Promise<Loaded> {
-  pending ??= Promise.all([json<World>("world.json"), json<Finance>("finance.json"), import("world-atlas/countries-50m.json")]).then(
-    ([data, finance, shapes]) => ({ data, finance, outline: outline((shapes.default ?? shapes) as unknown as Topology) }),
-    (e) => {
+/** Runs a loader once, and again only after it failed. */
+function once<T>(start: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | null = null;
+  return () =>
+    (pending ??= start().catch((e) => {
       pending = null;
       throw e;
-    },
-  );
-  return pending;
+    }));
 }
 
-/** Loads the map once its chapter is close to the screen. */
-export function useWorld(): [(el: HTMLElement | null) => (() => void) | void, Loaded | null, boolean] {
+const finance = once(() => json<Finance>("finance.json"));
+
+export const loadWorld = once(async () => {
+  const [data, money, shapes] = await Promise.all([json<World>("world.json"), finance(), import("world-atlas/countries-50m.json")]);
+  return { data, finance: money, outline: outline((shapes.default ?? shapes) as unknown as Topology) };
+});
+export type LoadedWorld = Awaited<ReturnType<typeof loadWorld>>;
+
+export const loadThailand = once(async () => {
+  const [file, money, farms, shapes] = await Promise.all([
+    json<ThailandFile>("thailand.json"),
+    finance(),
+    json<Farms>("farms.json"),
+    json<Topology>("thailand-map.json"),
+  ]);
+  const all = shapes.objects.provinces as GeometryCollection;
+  const borders = mesh(shapes, all, (a, b) => a !== b);
+  return { data: withMonths(file), extra: money.extra.THA, farms, outline: { land: feature(shapes, all) as FeatureCollection, borders } };
+});
+export type LoadedThailand = Awaited<ReturnType<typeof loadThailand>>;
+
+/** Loads map data once its chapter is close to the screen. */
+export function useNearby<T>(load: () => Promise<T>): [(el: HTMLElement | null) => (() => void) | void, T | null, boolean] {
   const [near, setNear] = useState(false);
-  const [data, setData] = useState<Loaded | null>(null);
+  const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState(false);
   const ref = useCallback((el: HTMLElement | null) => {
     if (!el) return;
@@ -49,6 +67,6 @@ export function useWorld(): [(el: HTMLElement | null) => (() => void) | void, Lo
     return () => {
       live = false;
     };
-  }, [near]);
+  }, [near, load]);
   return [ref, data, failed];
 }

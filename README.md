@@ -64,7 +64,8 @@ covers non-commercial sites and pauses at its monthly limit. Without a key, visi
 **Atlas data:** the files in `public/atlas/` are built by `backend/scripts/build_atlas.py`. Run it with `layouts` and
 `turbines` after changing a wake model or turbine preset (a test fails until you do), or with `roses` to fetch the wind roses again.
 `world` rebuilds the world map: it reads about 3 GB over the internet for an hour or so, keeps none of it, and writes about 1 MB.
-Rerun it after changing the V80 or low-wind turbine. It needs `pip install -r requirements-dev.txt`.
+`thailand` rebuilds the Thailand maps (about 0.1 GB read, 3.5 MB written) and `farms` the comparison with real wind farms.
+Rerun `world` and `thailand` after changing the V80 or low-wind turbine. All three need `pip install -r requirements-dev.txt`.
 
 **Vercel size:** the API's packages must stay under 500 MB unpacked. After changing `requirements.txt`, run
 `.venv/bin/python scripts/check_size.py` in `backend/`. It was 375 MB in December 2026. The Atlas files don't count towards it.
@@ -106,15 +107,18 @@ from the Copernicus ERA5 reanalysis and extrapolated to hub height. Simulation a
 [PyWake](https://topfarm.pages.windenergy.dtu.dk/PyWake/), DTU Wind. Licences of the software and typefaces are in
 `public/licenses.txt`.
 
-World map of the Atlas: information obtained from the [Global Wind Atlas version 4.0](https://globalwindatlas.info)
+Atlas maps: information obtained from the [Global Wind Atlas version 4.0](https://globalwindatlas.info)
 ([dataset](https://doi.org/10.11583/DTU.28955267), CC BY 4.0), a free, web-based application developed, owned and
 operated by the Technical University of Denmark (DTU), released in partnership with the World Bank Group, using data
 provided by Vortex and funding from ESMAP. Months from [NASA POWER](https://power.larc.nasa.gov/), costs from
 [IRENA](https://www.irena.org/Publications/2025/Jun/Renewable-Power-Generation-Costs-in-2024), country risk premiums from
 [Aswath Damodaran](https://pages.stern.nyu.edu/~adamodar/), borders from [Natural Earth](https://www.naturalearthdata.com/).
+Wind farm positions in `public/atlas/farms.json`: [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
 If you publish your own copy:
 
+- Keep the OpenStreetMap credit, and share changes to `farms.json` under the same licence.
 - Keep the Global Wind Atlas credit, and don't use DTU's logo or suggest that DTU endorses your copy.
 - Keep the PyWake credit and the Open-Meteo link and licence in the footer.
 - MapTiler's free plan is for non-commercial sites only. Keep its credit and logo on the map.

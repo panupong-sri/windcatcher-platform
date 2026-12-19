@@ -15,7 +15,7 @@ const ITEMS: [string, ReactNode][] = [
     "Wind speeds follow a Weibull distribution, multiplied by the turbine's power curve and checked against PyWake. Energy is before wakes, downtime and electrical losses. Wind changes with height by a power law, with one exponent for the whole year.",
   ],
   [
-    "Wind on the world map",
+    "Wind on the maps",
     <>
       <Out href="https://doi.org/10.11583/DTU.28955267">Global Wind Atlas 4</Out> by the Technical University of Denmark (DTU),{" "}
       <Out href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Out>: mean wind climate at 100 m for 2008 to 2017 and air density. Its
@@ -31,7 +31,7 @@ const ITEMS: [string, ReactNode][] = [
     "The map compares regions. The wind model is least reliable in steep mountains, and it uses one combined distribution of wind speed for all directions. Thin air is counted as slower wind. “Windiest 10%” is the windiest tenth of the land in each cell, whether or not it can be built on. Ice sheets and glaciers are left out.",
   ],
   [
-    "Months on the world map",
+    "Months on the maps",
     <>
       The share of each month comes from <Out href="https://power.larc.nasa.gov/">NASA POWER</Out> (MERRA-2 wind at 50 m, 2001 to 2025), and the
       level from the Global Wind Atlas. One steadiness value is used for all months. Its grid is about 50 km, so mountain valleys and coasts may
@@ -39,7 +39,7 @@ const ITEMS: [string, ReactNode][] = [
     </>,
   ],
   [
-    "Costs on the world map",
+    "Costs on the maps",
     <>
       Build cost is the 2024 world average of $1,041 per kW for wind on land, and running cost the $38 per kW a year assumed for most countries
       outside the OECD, both from IRENA&apos;s{" "}
@@ -54,6 +54,25 @@ const ITEMS: [string, ReactNode][] = [
     <>
       From <Out href="https://www.naturalearthdata.com/">Natural Earth</Out>, public domain. They show who controls an area in practice and are
       not a statement about any border.
+    </>,
+  ],
+  [
+    "Thailand in detail",
+    <>
+      The same Global Wind Atlas data at its full 250 m detail, with terrain height and ruggedness from the same source. Rugged means that more
+      than 5% of the slopes nearby are steep, where DTU advises caution. Province names and borders are from Natural Earth. Land areas count map points, so they are
+      rounded.
+    </>,
+  ],
+  [
+    "Real wind farms",
+    <>
+      Turbine positions and sizes: <Out href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</Out>, ODbL. Reported output:
+      Lam Takhong from <Out href="https://www.tdworld.com/renewables/article/21263029/thailand-harnesses-wind-energy-potential">EGAT engineers in T&amp;D World, 2023</Out>;
+      Chaiyaphum from the <Out href="https://www.adb.org/sites/default/files/project-documents/48233/48233-001-xarr-en.pdf">Asian Development Bank, 2020</Out>;
+      all of Thailand from <Out href="https://www.irena.org/-/media/Files/IRENA/Agency/Statistics/Statistical_Profiles/Asia/Thailand_Asia_RE_SP.pdf">IRENA, 2025</Out>.
+      The bank gives “over 120 GWh” for each year and 325 GWh in total. We read that total as 2017 to June 2019, the period of its CO₂ figure; over three full years it would be
+      lower. The model uses generic power curves for each size, and the map describes 2008 to 2017, not the years reported.
     </>,
   ],
   [

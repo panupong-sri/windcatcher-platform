@@ -2,7 +2,7 @@
 
 import { X } from "lucide-react";
 import { costFactor } from "@/lib/atlas/lcoe";
-import { CLASS_III, delivered, latitude, LAYERS, lcoeAt, longitude, seasonality, type World } from "@/lib/atlas/maps";
+import { CLASS_III, delivered, latitude, LAYERS, lcoeAt, longitude, seasonality, type Grid } from "@/lib/atlas/maps";
 import { useLabStore, useMapStore } from "@/lib/atlas/store";
 import { TextButton } from "../ui";
 import { SPEED } from "../wind/WindChapter";
@@ -12,7 +12,7 @@ export const coordinates = (lat: number, lon: number) =>
   `${Math.abs(lat).toFixed(1)}°${lat < 0 ? "S" : "N"} ${Math.abs(lon).toFixed(1)}°${lon < 0 ? "W" : "E"}`;
 
 /** Every value for one clicked map cell. */
-export function CellCard({ world, cell, name, extra, onClose }: { world: World; cell: number; name: string; extra: number | undefined; onClose: () => void }) {
+export function CellCard({ world, cell, name, size, extra, onClose }: { world: Grid; cell: number; name: string; size: string; extra: number | undefined; onClose: () => void }) {
   const { costs, land } = useMapStore();
   const setWind = useLabStore((s) => s.setWind);
   const { cells } = world;
@@ -38,7 +38,7 @@ export function CellCard({ world, cell, name, extra, onClose }: { world: World; 
       <div className="flex items-start justify-between gap-4">
         <div>
           <h3 className="text-[15px] font-semibold text-haze-100">{name}</h3>
-          <p className="font-mono text-xs text-haze-400">{coordinates(latitude(world, cell), longitude(world, cell))}, a cell about 110 km high</p>
+          <p className="font-mono text-xs text-haze-400">{coordinates(latitude(world, cell), longitude(world, cell))}, a cell about {size}</p>
         </div>
         <button type="button" onClick={onClose} aria-label="Close details" className="p-1 text-haze-400 hover:text-haze-100 pointer-coarse:p-2.5">
           <X className="size-4" />

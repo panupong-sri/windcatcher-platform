@@ -6,7 +6,7 @@ import { useShallow } from "zustand/react/shallow";
 import { worldInsight } from "@/lib/atlas/mapInsights";
 import { areas, countryMeans, countryValue, latitude, LAYERS, layerValues, longitude, ownerFactors, position, type Country, type View } from "@/lib/atlas/maps";
 import { useMapStore } from "@/lib/atlas/store";
-import { useWorld } from "@/lib/atlas/useWorld";
+import { loadWorld, useNearby, type LoadedWorld } from "@/lib/atlas/useWorld";
 import { ChapterIntro, Panel, useWidth } from "../ui";
 import { CellCard, coordinates } from "./CellCard";
 import { CostPanel, LayerControls } from "./controls";
@@ -16,13 +16,12 @@ import { HistogramKey } from "./HistogramKey";
 import { LatitudeMonths, LatitudeProfile } from "./LatitudeCharts";
 import { MapCanvas } from "./MapCanvas";
 
-type Loaded = NonNullable<ReturnType<typeof useWorld>[1]>;
 /** Latitudes at the top and bottom edge. */
 const EDGES = [82, -56.5] as const;
 const LAND = { typical: "typical land", top: "windiest 10% of land" };
 
 export function WorldChapter() {
-  const [ref, loaded, failed] = useWorld();
+  const [ref, loaded, failed] = useNearby(loadWorld);
   return (
     <section ref={ref} aria-labelledby="world" className="mx-auto min-h-[720px] max-w-[1480px] border-t border-night-700 px-4 py-12 sm:px-6">
       <ChapterIntro id="world" title="Where in the world is wind cheap?">
@@ -40,7 +39,7 @@ export function WorldChapter() {
   );
 }
 
-function World({ data, finance, outline }: Loaded) {
+function World({ data, finance, outline }: LoadedWorld) {
   const { layer, land, turbine, financed, ...store } = useMapStore(
     useShallow(({ layer, land, turbine, financed, costs }) => ({ layer, land, turbine, financed, costs })),
   );
@@ -141,7 +140,7 @@ function World({ data, finance, outline }: Loaded) {
       </div>
       {pinned !== null && (
         <div className="mt-4">
-          <CellCard world={data} cell={pinned} name={data.countries[owner[pinned]].name} extra={countries[owner[pinned]].extra} onClose={() => setPinned(null)} />
+          <CellCard world={data} cell={pinned} name={data.countries[owner[pinned]].name} size="110 km high" extra={countries[owner[pinned]].extra} onClose={() => setPinned(null)} />
         </div>
       )}
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">

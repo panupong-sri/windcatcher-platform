@@ -195,4 +195,55 @@ def test_world_map_is_complete_and_sensible(world):
 
 
 def test_atlas_files_stay_small():
-    assert sum(p.stat().st_size for p in (ROOT / 'public/atlas').iterdir()) < 10e6
+    assert sum(p.stat().st_size for p in (ROOT / 'public/atlas').rglob('*') if p.is_file()) < 10e6
+
+
+# --- Thailand ---------------------------------------------------------------
+
+@pytest.fixture(scope='module')
+def thai():
+    return json.loads((ROOT / 'public/atlas/thailand.json').read_text())
+
+
+def test_thailand_uses_the_current_turbines(thai):
+    pytest.importorskip('numcodecs')
+    assert thai['probe'] == atlas.world_probe(), 'run scripts/build_atlas.py thailand'
+
+
+def test_provinces_add_up_to_the_country(thai):
+    country, provinces = thai['country'], thai['provinces']
+    assert len(provinces) == 77
+    # 513,120 km² officially, with inland water.
+    assert country['km2'] == pytest.approx(513120, rel=0.01)
+    assert sum(p['km2'] for p in provinces) == pytest.approx(country['km2'], rel=1e-3)
+    for limit in ('6', '7'):
+        assert sum(p['windy'][limit] for p in provinces) == pytest.approx(country['windy'][limit], rel=1e-3)
+    mean = np.average([p['ws'] for p in provinces], weights=[p['km2'] for p in provinces])
+    assert mean == pytest.approx(country['ws'], abs=0.02)
+
+
+def test_thailand_agrees_with_the_world_map(thai, world):
+    home = [c['iso'] for c in world['countries']].index('THA')
+    mine = np.array(world['cells']['owner']) == home
+    assert np.array(world['cells']['ws'])[mine].mean() == pytest.approx(thai['country']['ws'], abs=0.15)
+    cf = np.array(world['cells']['cf']['LOWWIND']['typical'])[mine].mean()
+    assert cf == pytest.approx(thai['country']['cf']['LOWWIND']['typical'], abs=1)
+
+
+def test_zoom_files_survive_packing():
+    pytest.importorskip('numcodecs')
+    import gzip
+    import thailand
+    planes = np.random.default_rng(1).integers(0, 256, (7, 12, 12))
+    steps = np.frombuffer(gzip.decompress(thailand.pack(planes)), np.uint8).reshape(7, 12, 12)
+    assert np.array_equal(np.cumsum(steps, axis=2, dtype=np.uint8), planes)
+
+
+def test_farm_comparison_matches_its_sources():
+    farms = json.loads((ROOT / 'public/atlas/farms.json').read_text())
+    by_name = {f['name']: f for f in farms['farms']}
+    lam = [v for _, v in by_name['Lam Takhong']['real']['years']]
+    # The article gives 21.92, 32.83 and 31.43% itself; its GWh give the same within a point.
+    assert lam == pytest.approx([gwh * 1e5 / (24 * 8760) for gwh in (45.11, 67.72, 71.14)], abs=2.5)
+    assert [v for _, v in by_name['Chaiyaphum']['real']['years']] == pytest.approx([gwh * 1e5 / (80.96 * 8760) for gwh in (120, 130)], abs=0.1)
+    assert len(farms['turbines']) > 500 and 'OpenStreetMap' in farms['source']

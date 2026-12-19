@@ -70,7 +70,7 @@ def test_health(client):
 
 def test_catalog(client):
     presets = client.get('/turbines').get_json()
-    assert [p['name'] for p in presets] == ['V80', 'V52', 'IEA37', 'DTU10MW']
+    assert [p['name'] for p in presets] == ['V80', 'V52', 'IEA37', 'LOWWIND', 'DTU10MW']
     detail = client.get('/turbines/V80').get_json()
     assert detail['spec']['ratedKw'] == 2000 and detail['spec']['rotorDiameterM'] == 80
     assert len(client.get('/wake-models').get_json()) == 4

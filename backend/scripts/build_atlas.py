@@ -1,10 +1,12 @@
 """Builds the fixed data files behind the Wind Atlas page (public/atlas/).
 
     .venv/bin/python scripts/build_atlas.py layouts   # PyWake runs, no internet
+    .venv/bin/python scripts/build_atlas.py turbines  # preset power curves
     .venv/bin/python scripts/build_atlas.py roses     # wind roses from Open-Meteo
 
-Rerun `layouts` after changing a wake model or the turbine presets;
-tests/test_atlas.py fails while the file is out of date.
+Rerun `layouts` after changing a wake model or the turbine presets, and
+`turbines` after changing the presets; tests/test_atlas.py fails while a file
+is out of date.
 """
 import argparse
 import base64
@@ -124,6 +126,31 @@ def build_layouts():
     })
 
 
+CURVE_WS = np.arange(0, 25.01, 0.25)
+
+
+# Turbines of the Wind lab. The simulator's IEA 3.35 MW preset is left out: its
+# curve was simplified for a layout benchmark and takes only 8% of the wind's
+# power at 6 m/s, against 42 to 44% for the others, so it would teach that big
+# rotors do badly in weak wind.
+LAB_TURBINES = {'V80': 'Vestas V80', 'V52': 'Vestas V52', 'LOWWIND': 'Low-wind 3.35 MW', 'DTU10MW': 'DTU 10 MW'}
+
+
+def turbine_entry(name):
+    wt = wind_turbines.build_preset_turbine(name)
+    return {
+        'id': name,
+        'name': LAB_TURBINES[name],
+        'diameter': round(float(wt.diameter()), 1),
+        'hubHeight': float(wt.hub_height()),
+        'powerKw': np.round(wt.power(CURVE_WS) / 1000, 1).tolist(),
+    }
+
+
+def build_turbines():
+    write('turbines.json', {'ws': CURVE_WS.tolist(), 'turbines': [turbine_entry(n) for n in LAB_TURBINES]})
+
+
 def sector(direction, freq, a, k):
     return {'dirDeg': direction, 'freqPct': freq, 'weibullA': a, 'weibullK': k}
 
@@ -147,9 +174,12 @@ def build_roses():
     roses = [{'id': 'monsoon', 'name': 'Two monsoons', 'example': True, 'sectors': example(MONSOON)}]
     for key, (name, lat, lon) in SITES.items():
         r = wind_resource.get_wind_resource(lat, lon, hub)
+        # The same three years at 100 m, where ERA5 itself gives the speed.
+        at100 = wind_resource.get_wind_resource(lat, lon, 100)
         roses.append({
             'id': key, 'name': name, 'lat': lat, 'lon': lon, 'years': r['dataYears'], 'height': hub,
             'meanWs': r['meanWindSpeed'],
+            'at100': {'mean': at100['meanWindSpeed'], 'k': at100['weibullK'], 'shear': at100['shearExponent']},
             'sectors': [sector(s['dirDeg'], s['freqPct'], s['weibullA'], s['weibullK']) for s in r['sectors']],
         })
     roses.append({'id': 'even', 'name': 'Even from all sides', 'example': True, 'sectors': example([1] * 16)})
@@ -157,7 +187,7 @@ def build_roses():
 
 
 if __name__ == '__main__':
-    builders = {'layouts': build_layouts, 'roses': build_roses}
+    builders = {'layouts': build_layouts, 'turbines': build_turbines, 'roses': build_roses}
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('what', choices=list(builders))
     builders[parser.parse_args().what]()

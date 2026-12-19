@@ -15,6 +15,8 @@ export type Rose = {
   years?: [number, number];
   height?: number;
   meanWs?: number;
+  /** Mean speed, Weibull k and shear exponent at 100 m. */
+  at100?: { mean: number; k: number; shear: number };
   sectors: Sector[];
 };
 

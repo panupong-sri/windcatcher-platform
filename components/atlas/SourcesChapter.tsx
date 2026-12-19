@@ -11,6 +11,10 @@ function Out({ href, children }: { href: string; children: ReactNode }) {
 
 const ITEMS: [string, ReactNode][] = [
   [
+    "Energy in the Wind lab",
+    "Wind speeds follow a Weibull distribution, multiplied by the turbine's power curve and checked against PyWake. Energy is before wakes, downtime and electrical losses. Wind changes with height by a power law, with one exponent for the whole year.",
+  ],
+  [
     "Wake losses",
     <>
       Pre-run with <Out href="https://topfarm.pages.windenergy.dtu.dk/PyWake/">PyWake</Out> for every whole degree of wind direction and every
@@ -26,7 +30,7 @@ const ITEMS: [string, ReactNode][] = [
     <>
       <Out href="https://open-meteo.com/">Weather data by Open-Meteo.com</Out>,{" "}
       <Out href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Out>, from the Copernicus ERA5 reanalysis for 2021 to 2023, summarised
-      into 16 directions at 70 m. ERA5 averages over roughly 25 km, so it smooths out ridges. Wind at Huai Bong is probably stronger than
+      into 16 directions at 70 m for the farm, and as mean speed, steadiness and shear at 100 m for the Wind lab. ERA5 averages over roughly 25 km, so it smooths out ridges. Wind at Huai Bong is probably stronger than
       shown, which would lower the share lost to wakes. Trust the directions more than the energy.
     </>,
   ],
@@ -35,8 +39,8 @@ const ITEMS: [string, ReactNode][] = [
     "“Two monsoons” and “Even from all sides” are made up to show a pattern. They don't describe a real place.",
   ],
   [
-    "Turbine and land",
-    "Vestas V80, 2 MW, 80 m rotor, 70 m hub, from PyWake's examples. Each turbine counts as using spacing × spacing of land. The stretched layout is 1.5 times longer one way and 1.5 times shorter the other. Closer than about 3 diameters, these models are least reliable.",
+    "Turbines and land",
+    "Power curves come from PyWake. The DTU 10 MW is a research design, not a product. The low-wind 3.35 MW is a generic turbine from PyWake's calculator with a 130 m rotor; the simulator has it too. The simulator's IEA 3.35 MW has the same size, but a simplified benchmark curve that gives much less energy in weak wind, so it isn't used here. The farm uses the Vestas V80 (2 MW, 80 m rotor, 70 m hub). Each turbine counts as using spacing × spacing of land. The stretched layout is 1.5 times longer one way and 1.5 times shorter the other. Closer than about 3 diameters, these models are least reliable.",
   ],
   ["Not included", "Downtime, electrical losses, air density, hills, noise, and limits on where turbines may stand."],
 ];

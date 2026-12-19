@@ -7,7 +7,7 @@ import {
   type Farm, type Rose,
 } from "@/lib/atlas/layout";
 import { modelInsight, pct, rankInsight, roseInsight, spacingInsight, turnInsight, type Range } from "@/lib/atlas/layoutInsights";
-import { ChapterIntro, Choice, Panel, ScaleKey, Slider } from "../ui";
+import { ChapterIntro, Choice, Field, Panel, ScaleKey, Slider } from "../ui";
 import { WAKE_GRADIENT } from "@/lib/atlas/color";
 import { FarmMap, MAP_MAX } from "./FarmMap";
 import { RankChart } from "./RankChart";
@@ -150,15 +150,6 @@ export function LayoutChapter({ farm, roses }: { farm: Farm; roses: Rose[] }) {
           <RankChart title={rose.name} here={here} even={rose.id === "even" ? null : inEven} layout={layout} turn={later} onLayout={(l) => set({ layout: l })} />
         </Panel>
       </div>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <p className="mb-1.5 text-xs text-haze-400">{label}</p>
-      {children}
     </div>
   );
 }

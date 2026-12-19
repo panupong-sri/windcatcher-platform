@@ -38,10 +38,20 @@ export function Panel({
 export function ChapterIntro({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
     <div className="max-w-2xl">
-      <h2 id={id} className="scroll-mt-28 text-2xl md:scroll-mt-52 xl:scroll-mt-36 font-semibold text-haze-100 sm:text-3xl">
+      <h2 id={id} className="scroll-mt-28 text-2xl font-semibold text-haze-100 sm:text-3xl">
         {title}
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-haze-300">{children}</p>
+    </div>
+  );
+}
+
+/** A visible name above a group of choices. */
+export function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="mb-1.5 text-xs text-haze-400">{label}</p>
+      {children}
     </div>
   );
 }

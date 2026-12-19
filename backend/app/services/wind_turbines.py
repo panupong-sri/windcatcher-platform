@@ -21,13 +21,24 @@ PRESETS = {
     },
     'IEA37': {
         'label': 'IEA 3.35 MW Reference (IEA Task 37)',
-        'description': 'Open reference turbine used in IEA Task 37 benchmark wind farms.',
+        'description': 'Benchmark turbine from the IEA Task 37 layout studies. Its simplified power curve gives too '
+                       'little energy in weak wind; use the low-wind turbine for energy estimates.',
+    },
+    'LOWWIND': {
+        'label': 'Low-wind 3.35 MW (generic)',
+        'description': 'Large rotor for its power, as built for weak-wind sites. A generic curve calculated by PyWake, '
+                       'not a real product.',
     },
     'DTU10MW': {
         'label': 'DTU 10 MW Reference',
         'description': 'DTU’s large offshore reference turbine — big rotor, tall hub, utility-scale.',
     },
 }
+
+
+def _low_wind():
+    from py_wake.wind_turbines.generic_wind_turbines import GenericWindTurbine
+    return GenericWindTurbine('Low-wind 3.35 MW', 130, 110, 3350, turbulence_intensity=0.10, ws_cutin=3, ws_cutout=25)
 
 
 def _preset_class(name):
@@ -40,6 +51,8 @@ def _preset_class(name):
     if name == 'IEA37':
         from py_wake.examples.data.iea37 import IEA37_WindTurbines
         return IEA37_WindTurbines
+    if name == 'LOWWIND':
+        return _low_wind
     if name == 'DTU10MW':
         from py_wake.examples.data.dtu10mw import DTU10MW
         return DTU10MW

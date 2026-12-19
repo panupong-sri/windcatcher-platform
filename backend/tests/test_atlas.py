@@ -19,6 +19,7 @@ def run_page_code(body):
     script = f"""
       import {{ readFileSync }} from 'node:fs';
       import * as a from './lib/atlas/layout.ts';
+      import * as w from './lib/atlas/wind.ts';
       const read = (n) => JSON.parse(readFileSync('public/atlas/' + n, 'utf8'));
       const farm = a.decode(read('layouts.json'));
       const roses = Object.fromEntries(read('roses.json').map((r) => [r.id, r]));
@@ -93,3 +94,32 @@ def test_file_is_up_to_date(model):
         fresh = np.round(atlas.loss_table(model, layout, 5).ravel() * 255)
         at = atlas.SPACINGS.index(5) * size
         assert np.abs(stored[at:at + size] - fresh).max() <= 1
+
+
+def test_turbine_file_is_up_to_date():
+    """Rerun `scripts/build_atlas.py turbines` if this fails."""
+    stored = json.loads((ROOT / 'public/atlas/turbines.json').read_text())
+    assert stored['ws'] == atlas.CURVE_WS.tolist()
+    assert stored['turbines'] == [atlas.turbine_entry(n) for n in atlas.LAB_TURBINES]
+
+
+@pytest.mark.parametrize('name', atlas.LAB_TURBINES)
+def test_lab_turbines_are_realistic(name):
+    """Share of the wind's power taken at 6 to 8 m/s, where real machines reach 40 to 50%."""
+    wt = wind_turbines.build_preset_turbine(name)
+    u = np.array([6.0, 7.0, 8.0])
+    cp = wt.power(u) / (0.5 * 1.225 * np.pi * float(wt.diameter()) ** 2 / 4 * u ** 3)
+    assert cp.min() > 0.4 and cp.max() < 0.5
+
+
+@pytest.mark.parametrize('name', atlas.LAB_TURBINES)
+@pytest.mark.parametrize('mean,k', [(5.2, 2.4), (9.5, 2.2)])
+def test_wind_lab_energy_matches_pywake(name, mean, k):
+    from math import gamma
+    page = run_page_code(f"""
+      const f = read('turbines.json');
+      return w.energyMwh(w.year(f.ws, f.turbines.find((t) => t.id === '{name}'), {mean}, {k}));""")
+    site = pywake_calc.build_site({'sectors': [{'freqPct': 100, 'weibullA': mean / gamma(1 + 1 / k), 'weibullK': k}]})
+    sim = pywake_calc.build_wf_model('NOJ', site, wind_turbines.build_preset_turbine(name))(
+        [0], [0], wd=[270], ws=np.arange(3, 25.01, 0.1))
+    assert page == pytest.approx(1000 * float(sim.aep().sum()), rel=0.01)

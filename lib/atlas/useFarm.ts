@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import type { TurbineFile } from "./wind";
 import { decode, type Farm, type LayoutFile, type Rose } from "./layout";
 
-type Data = { farm: Farm; roses: Rose[] };
+type Data = { farm: Farm; roses: Rose[]; turbines: TurbineFile };
 let pending: Promise<Data> | null = null;
 
 async function json<T>(name: string): Promise<T> {
@@ -10,12 +11,14 @@ async function json<T>(name: string): Promise<T> {
   return r.json();
 }
 
-/** The pre-run wake tables and wind roses, loaded once per visit. */
+/** The pre-run wake tables, wind roses and power curves, loaded once per visit. */
 export function useFarm() {
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    pending ??= Promise.all([json<LayoutFile>("layouts.json"), json<Rose[]>("roses.json")]).then(([file, roses]) => ({ farm: decode(file), roses }));
+    pending ??= Promise.all([json<LayoutFile>("layouts.json"), json<Rose[]>("roses.json"), json<TurbineFile>("turbines.json")]).then(
+      ([file, roses, turbines]) => ({ farm: decode(file), roses, turbines }),
+    );
     let on = true;
     pending.then(
       (d) => on && setData(d),

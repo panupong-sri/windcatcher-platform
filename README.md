@@ -96,9 +96,10 @@ Flask API under `/api`. Vercel Services is in beta.
 2. In Vercel, choose Add New → Project and select the repository. Keep the project root and the detected settings.
 3. Add the environment variable `NEXT_PUBLIC_MAPTILER_KEY` with your MapTiler key. Don't set
    `NEXT_PUBLIC_API_BASE_URL`: the site uses `/api` by itself.
-4. Add the environment variable `VERCEL_SUPPORT_LARGE_FUNCTIONS` with the value `1`. This is required: the Python
-   packages take about 430 MB on Vercel. Without it the build still succeeds, but Vercel installs some packages when the API starts,
-   that fails, and every `/api` call returns an error. If you add it later, redeploy.
+4. Add two more environment variables, `VERCEL_SUPPORT_LARGE_FUNCTIONS` and `VERCEL_PYTHON_DISABLE_RUNTIME_INSTALL`, both with
+   the value `1`. The Python packages take about 430 MB on Vercel. The first allows a package that large. The second packs
+   everything at build time: without it the build still succeeds, but Vercel installs some packages when the API starts, `odfpy`
+   (needed by PyWake) fails to install, and every `/api` call returns an error. If you add them later, redeploy.
 5. In MapTiler, allow your Vercel address and `localhost`. The key is visible in the browser.
 
 **Wind data limits:** Open-Meteo's free API is for non-commercial use and allows 10,000 calls a day, 5,000 an hour and

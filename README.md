@@ -1,24 +1,79 @@
 # WindCatcher
 
-Read the wind climate anywhere in the world, estimate what one turbine would
-produce in a year, then design a wind farm and see how much energy the wakes cost.
+**Explore where wind power is cheap, see what one turbine would make in a year, design a wind farm, and work out what it costs and earns.**
 
-![Wake map of a 16-turbine farm](docs/wake-map.png)
+[Open WindCatcher](https://windcatcher-platform.vercel.app) · [Wiki](https://github.com/panupong-sri/WindCatcher-Platform/wiki) · [Run it locally](#run-it-locally)
 
-## What it does
+[![WindCatcher home page, with Single Turbine, Wind Farm Design, Financial and Wiki](docs/atlas.png)](https://windcatcher-platform.vercel.app)
 
-| Page | Purpose |
+WindCatcher is a free, open-source web platform for learning about wind power and comparing early designs. It joins an interactive
+data atlas, a wind farm simulator built on DTU's [PyWake](https://topfarm.pages.windenergy.dtu.dk/PyWake/), and a project finance model.
+It is for students, engineers and anyone curious about wind. You need no account, and your designs stay in your browser.
+
+It is for comparing ideas early on, not for financing a project: see [Accuracy](#accuracy).
+
+## Wind Atlas
+
+The home page tells the story of wind power in seven interactive chapters, from the world map down to the choices inside one farm.
+
+[![World map of wind capacity factor, with the average at each latitude](docs/atlas-world.png)](https://windcatcher-platform.vercel.app/#world)
+
+| Chapter | The question it answers |
 |---|---|
-| **Atlas** (home) | Where wind is strong and cheap in the world and in Thailand, why a little more wind makes much more energy, and how a farm's layout changes its wake loss |
-| **Single Turbine** | Wind rose and Weibull fit for any site, a turbine catalog or your own power curve, yearly energy and capacity factor, the wind and power through the year, and how other turbines would do there |
-| **Wind Farm Design** | Finds the cheapest turbine and the layout with the least land for a size in MW, on open land or inside a drawn site, with charts of what spacing, layout type and angle do. Onshore or offshore (fixed or floating). Up to 60 turbines on a grid or placed by hand, the substation and cable circuits on the map, four wake models, wind and power through three real years, wake loss by turbine, month and direction, interactive wake map, and the same wakes as a 3D volume with flow streaks and section planes |
-| **Financial** | Build cost (CAPEX), running cost (OPEX), project and owners' IRR, NPV, LCOE, payback and loan cover for the simulated farm on land or at sea, in dollars or baht, with what changes the return most and an Excel file with live formulas |
-| **Wiki** | The physics behind each number, with interactive figures |
+| **World** | Where does the wind blow, and does windy always mean cheap? |
+| **Thailand** | Which provinces are windy, and does the map match real wind farms? |
+| **Sea** | Is the stronger wind at sea worth the higher cost? |
+| **One turbine** | Why does a little more wind make much more energy, and when does it come? |
+| **Layout and wakes** | How much wind do turbines take from each other, and which way should a farm face? |
+| **One big or many small** | For the same power or the same money, which turbine size wins? |
+| **What moves the cost** | Which single choice changes the price of a kWh the most? |
 
-Single Turbine and Wind Farm Design are laid out as numbered steps. The site and turbine carry over between them.
-Financial reads the last farm simulation and keeps only the numbers you change.
+Every data source and assumption is listed at the end of the page.
 
-![3D wake view](docs/wake-3d.png)
+## Key features
+
+### Single Turbine
+
+![Single Turbine results: yearly energy and the wind through the year as a clock](docs/turbine.png)
+
+- Wind for almost any place in the world: three years of hourly weather data, a wind rose and a Weibull fit
+- 11 turbines to choose from, or your own power curve
+- Yearly energy and capacity factor, corrected for the site's air density
+- The year as a clock, plus energy by month and hour
+- How the other turbines would do at the same site
+
+### Wind Farm Design
+
+![3D view of the wakes behind a wind farm](docs/wake-3d.png)
+
+- **Optimizer:** give a size in MW and it compares turbines, spacing, layout types and angles, then recommends cheap power on little land
+- **Your own site:** use a single point or draw the outline, and see about how many MW it can hold
+- **Layout editor:** up to 60 turbines, on a grid or placed by hand, with distances, the substation and cable circuits on the map
+- **On land or at sea:** with fixed or floating foundations, depending on water depth
+- **Four wake models:** Jensen, Bastankhah-Gaussian, Larsen and IEA37
+- **Wake loss** by turbine, month and wind direction
+- **Wakes in 2D and 3D:** a wake map, and a 3D volume with flow streaks and section planes
+
+### Financial
+
+![Financial results: IRR, net present value, LCOE, payback and loan cover](docs/financial.png)
+
+- Build cost (CAPEX) and running cost (OPEX) that follow the farm you designed
+- Project and owners' IRR, NPV, LCOE, payback and loan cover, in dollars or baht
+- Which inputs change the return the most
+- An Excel file with live formulas
+
+### Wiki
+
+11 articles explain the data, physics and costs behind each number, and how far to trust them. Read them
+[in the app](https://windcatcher-platform.vercel.app/wiki), where the figures are interactive, or on the
+[GitHub Wiki](https://github.com/panupong-sri/WindCatcher-Platform/wiki).
+
+## Built with
+
+- **Web:** Next.js 16, React 19, TypeScript, Tailwind CSS 4, three.js, Chart.js, D3 and Leaflet
+- **API:** Python, Flask 3, PyWake 2.6, NumPy, SciPy, pandas and xarray
+- **Hosting:** one Vercel project for both
 
 ## How it works
 
@@ -65,6 +120,10 @@ On Windows the Python path is `.venv\Scripts\python`, so start the API with
 covers non-commercial sites and pauses at its monthly limit. Without a key, visitors enter coordinates instead.
 
 **After changing npm packages:** run `npm run licenses` to rebuild `public/licenses.txt`.
+
+**GitHub Wiki:** its pages are made from `components/wiki/articles.tsx`, so change the text there. Then clone
+`https://github.com/panupong-sri/WindCatcher-Platform.wiki.git`, run `npm run wiki -- <that folder>`, and commit and push from that folder.
+The pictures in its `images/` folder are screenshots: replace them by hand when a figure changes.
 
 **Atlas data:** the files in `public/atlas/` are built by `backend/scripts/build_atlas.py`. Run it with `layouts` and
 `sizes` after changing a wake model, and `wiki` and `turbines` too after changing a turbine (a test fails until you do), or with `roses` to fetch the wind roses again.

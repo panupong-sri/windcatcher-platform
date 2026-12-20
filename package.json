@@ -11,7 +11,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "licenses": "node scripts/licenses.mjs"
+    "licenses": "node scripts/licenses.mjs",
+    "wiki": "node scripts/github-wiki.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",

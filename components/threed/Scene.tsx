@@ -43,6 +43,7 @@ export function Scene({
   density,
   spinning,
   view,
+  active,
 }: {
   turbines: SceneTurbine[];
   hubHeightM: number;
@@ -58,6 +59,8 @@ export function Scene({
   density: number;
   spinning: boolean;
   view: { preset: ViewPreset; nonce: number };
+  /** False stops drawing, for example while the scene is off screen. */
+  active: boolean;
 }) {
   const [dpr, setDpr] = useState(1.5);
   const [hoverId, setHoverId] = useState<number | null>(null);
@@ -126,6 +129,7 @@ export function Scene({
     <Canvas
       className="scene-touch"
       shadows
+      frameloop={active ? "always" : "never"}
       dpr={dpr}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       camera={cameraOptions}

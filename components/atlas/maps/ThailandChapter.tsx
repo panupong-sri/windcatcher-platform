@@ -9,14 +9,16 @@ import { useMapStore } from "@/lib/atlas/store";
 import { provinceMeans, THAI_RANGE, type Region } from "@/lib/atlas/thailand";
 import { costCaution, thailandInsight } from "@/lib/atlas/thailandInsights";
 import { loadThailand, useNearby, type LoadedThailand } from "@/lib/atlas/useWorld";
-import { ChapterIntro, Choice, Field, Panel, useWidth } from "../ui";
+import { thailandEnding } from "@/lib/atlas/endings";
+import { ChapterEnd, ChapterIntro, Panel, Step, useWidth } from "../ui";
 import { CellCard } from "./CellCard";
-import { CostPanel, LayerControls } from "./controls";
+import { LayerControls } from "./controls";
 import { DataTable } from "./DataTable";
 import { HistogramKey } from "./HistogramKey";
 import { MapCanvas } from "./MapCanvas";
 import { ProvinceRank } from "./ProvinceRank";
 import { RealityChart } from "./RealityChart";
+import { RegionPicker } from "./RegionPicker";
 import { RegionZoom } from "./RegionZoom";
 
 const LAND = { typical: "typical land", top: "windiest 10% of land" };
@@ -105,9 +107,20 @@ function Thailand({ data, extra, farms, outline }: LoadedThailand) {
       <div className="mt-6">
         <LayerControls />
       </div>
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,462px)_minmax(0,1fr)]">
-        {/* On narrow screens the zoom comes right after the map. */}
-        <div className="contents min-w-0 flex-col gap-4 lg:flex">
+      {layer === "lcoe" && (
+        <p className="mt-3 text-xs text-haze-400">
+          Build cost, financing and losses come from the{" "}
+          <a href="#costs" className="text-haze-100 underline underline-offset-2">
+            cost panel in the World chapter
+          </a>
+          .
+        </p>
+      )}
+      <Step n={1} title="Where is it windy, and why there?">
+        Pick a region on the map or in the list, then move the slice to see how the wind follows the hills.
+      </Step>
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
+        <div className="grid min-w-0 grid-cols-1 gap-4 md:max-xl:grid-cols-[minmax(0,1fr)_280px] xl:flex xl:flex-col">
         <Panel
           title={layer === "season" ? name : `${name}, ${LAND[land]}`}
           hint={`${about} Each cell is about 5 km. White frames are the zoom regions: click inside one to open it. White dots are wind farms.`}
@@ -164,27 +177,21 @@ function Thailand({ data, extra, farms, outline }: LoadedThailand) {
           </div>
           {caution && <p className="mt-2 border-l-2 border-haze-400 pl-3 text-xs leading-relaxed text-haze-300">{caution}</p>}
         </Panel>
-        <div className="order-last min-w-0 lg:order-none">
-          <RealityChart farms={farms} costs={costs} />
+          <RegionPicker data={data} farms={farms} region={region} onRegion={setRegion} />
         </div>
-        </div>
-        <div className="flex min-w-0 flex-col gap-4">
-          <div>
-            <Field label="Zoom region">
-              <Choice label="Zoom region" value={region.id} onChange={(id) => setRegion(zoom.regions.find((r) => r.id === id)!)} options={zoom.regions.map((r) => ({ value: r.id, label: r.name }))} />
-            </Field>
-          </div>
-          <RegionZoom key={region.id} region={region} data={data} farms={farms} outline={outline} factor={costFactor(costs, points)} costs={costs} caution={caution} />
-        </div>
+        <RegionZoom key={region.id} region={region} data={data} farms={farms} outline={outline} factor={costFactor(costs, points)} costs={costs} caution={caution} />
       </div>
       {pinned !== null && (
         <div className="mt-4">
           <CellCard world={data} cell={pinned} name={`${provinces[owner[pinned]].name} ${provinces[owner[pinned]].thai}`} size="5 km wide" extra={extra} onClose={() => setPinned(null)} />
         </div>
       )}
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Step n={2} title="Which provinces have it, and can you trust the map?">
+        The wind comes from a model, so we checked it against farms that already run.
+      </Step>
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
         <ProvinceRank provinces={provinces} means={means} layer={layer} view={view} extra={points} hovered={cell !== null ? owner[cell] : province} onHover={setProvince} />
-        <CostPanel />
+        <RealityChart farms={farms} costs={costs} />
       </div>
       <DataTable
         summary={`Show every province as a table (${LAND[land]})`}
@@ -205,6 +212,7 @@ function Thailand({ data, extra, farms, outline }: LoadedThailand) {
         windy land in Tak and Prachuap is mountain. The windiest 10% means the windiest tenth of each 5 km cell here and of each 110 km cell on the world map,
         so the two maps can differ.
       </p>
+      <ChapterEnd next="wind-lab" title="What can one turbine make?">{thailandEnding(data, farms)}</ChapterEnd>
     </>
   );
 }

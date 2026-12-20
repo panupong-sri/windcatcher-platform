@@ -1,23 +1,29 @@
 """Builds the fixed data files behind the Wind Atlas page (public/atlas/).
 
     .venv/bin/python scripts/build_atlas.py layouts   # PyWake runs, no internet
+    .venv/bin/python scripts/build_atlas.py sizes     # PyWake runs, no internet
     .venv/bin/python scripts/build_atlas.py turbines  # preset power curves
-    .venv/bin/python scripts/build_atlas.py roses     # wind roses from Open-Meteo
+    .venv/bin/python scripts/build_atlas.py roses     # wind roses from Open-Meteo, after farms
+    .venv/bin/python scripts/build_atlas.py daily     # day and night from Open-Meteo, 5 minutes
+    .venv/bin/python scripts/build_atlas.py hours     # three years of hours from Open-Meteo
     .venv/bin/python scripts/build_atlas.py world     # reads about 3 GB, stores 1 MB
     .venv/bin/python scripts/build_atlas.py thailand  # reads about 0.2 GB, stores 3 MB
     .venv/bin/python scripts/build_atlas.py farms     # real Thai wind farms
 
-Rerun `layouts` after changing a wake model or the turbine presets, and
-`turbines`, `world` and `thailand` after changing the presets; tests/test_atlas.py
-fails while a file is out of date. The last three need requirements-dev.txt.
+Rerun `layouts` and `sizes` after changing a wake model or the turbine presets, and
+`turbines`, `daily`, `world` and `thailand` after changing the presets;
+tests/test_atlas.py fails while a file is out of date. The last three need requirements-dev.txt.
 """
 import argparse
 import base64
 import json
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
+import requests
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 
@@ -130,6 +136,41 @@ def build_layouts():
     })
 
 
+# One big or many small: farms of nearly the same MW, as turbines per row.
+SIZE_FARMS = {
+    10: {'DTU10MW': [1], 'LOWWIND': [1, 2], 'V80': [2, 1, 2], 'V52': [3, 3, 3, 3]},
+    40: {'DTU10MW': [2, 2], 'LOWWIND': [3, 3, 3, 3], 'V80': [4, 4, 4, 4, 4], 'V52': [7, 7, 6, 7, 7, 6, 7]},
+}
+# MW per km2, which sets the land.
+SIZE_DENSITIES = [10, 5, 3]
+
+
+def spread(rows):
+    """Turbines spread evenly over a square of side 1."""
+    return np.array([((c + 0.5) / n, (r + 0.5) / len(rows)) for r, n in enumerate(rows) for c in range(n)])
+
+
+def size_loss(model, name, mw, density):
+    """Share of power lost to wakes by wind speed, averaged over every wind
+    direction, so no farm gains from a lucky angle."""
+    wt = wind_turbines.build_preset_turbine(name)
+    x, y = (spread(SIZE_FARMS[mw][name]) * 1000 * np.sqrt(mw / density)).T
+    sim = pywake_calc.build_wf_model(model, any_site(), wt)(x, y, wd=np.arange(360), ws=WS)
+    power = sim.Power.values.sum(axis=0).mean(axis=0)
+    free = np.maximum(wt.power(WS.astype(float)) * len(x), 1e-9)
+    return np.round(np.clip(1 - power / free, 0, 1), 4).tolist()
+
+
+def build_sizes():
+    write('sizes.json', {
+        'ws': WS.tolist(), 'densities': SIZE_DENSITIES, 'ti': TI,
+        'farms': [{
+            'mw': mw, 'turbine': name, 'points': np.round(spread(rows), 4).tolist(),
+            'loss': {model: [size_loss(model, name, mw, d) for d in SIZE_DENSITIES] for model in pywake_calc.WAKE_MODELS},
+        } for mw, farms in SIZE_FARMS.items() for name, rows in farms.items()],
+    })
+
+
 CURVE_WS = np.arange(0, 25.01, 0.25)
 
 
@@ -173,12 +214,31 @@ SITES = {
 }
 
 
+# Places whose strength comes from the Thailand map, by their farm in farms.json.
+MAPPED = {'huaibong': 'Huai Bong'}
+
+
+def at_map_level(rose, mean):
+    """The same rose with the map's mean wind at 100 m. The weather model's 9 km
+    grid smooths ridges out, so it keeps only the directions, the steadiness,
+    the growth with height and the timing."""
+    model = rose.get('model', rose['at100']['mean'])
+    factor = mean / rose['at100']['mean']
+    return {**rose, 'model': model, 'meanWs': round(rose['meanWs'] * factor, 2), 'at100': {**rose['at100'], 'mean': mean},
+            'sectors': [{**s, 'weibullA': round(s['weibullA'] * factor, 3)} for s in rose['sectors']]}
+
+
+def map_level(roses):
+    farms = {f['name']: f['ws'] for f in json.loads((OUT / 'farms.json').read_text())['farms']}
+    return [at_map_level(r, farms[MAPPED[r['id']]]) if r['id'] in MAPPED else r for r in roses]
+
+
 def build_roses():
     hub = float(wind_turbines.build_preset_turbine(TURBINE).hub_height())
     roses = [{'id': 'monsoon', 'name': 'Two monsoons', 'example': True, 'sectors': example(MONSOON)}]
     for key, (name, lat, lon) in SITES.items():
         r = wind_resource.get_wind_resource(lat, lon, hub)
-        # The same three years at 100 m, where ERA5 itself gives the speed.
+        # The same three years at 100 m, where the weather model itself gives the speed.
         at100 = wind_resource.get_wind_resource(lat, lon, 100)
         roses.append({
             'id': key, 'name': name, 'lat': lat, 'lon': lon, 'years': r['dataYears'], 'height': hub,
@@ -187,7 +247,82 @@ def build_roses():
             'sectors': [sector(s['dirDeg'], s['freqPct'], s['weibullA'], s['weibullK']) for s in r['sectors']],
         })
     roses.append({'id': 'even', 'name': 'Even from all sides', 'example': True, 'sectors': example([1] * 16)})
-    write('roses.json', roses)
+    write('roses.json', map_level(roses))
+
+
+DAILY_YEARS = (2014, 2023)
+DAILY_SITES = {
+    **SITES,
+    'kansas': ('Kansas, USA', 37.75, -99.0),
+    'gujarat': ('Gujarat, India', 23.0, 70.0),
+    'germany': ('Northern Germany', 52.5, 12.0),
+    'patagonia': ('Patagonia, Argentina', -46.0, -68.0),
+    'turkana': ('Lake Turkana, Kenya', 2.5, 36.75),
+    'sahara': ('Sahara, Algeria', 23.0, 5.0),
+}
+
+
+def fetch_hours(lat, lon, start, end, model):
+    """Hourly wind at 10 and 100 m. Names the model, because Open-Meteo's default
+    changes from one model to another over the years."""
+    for wait in (60, 120, None):
+        r = requests.get(wind_resource.ARCHIVE_URL, timeout=120, params={
+            'latitude': lat, 'longitude': lon, 'start_date': f'{start}-01-01', 'end_date': f'{end}-12-31',
+            'hourly': 'wind_speed_10m,wind_speed_100m', 'models': model, 'wind_speed_unit': 'ms', 'timezone': 'GMT',
+        })
+        if r.status_code != 429 or wait is None:
+            break
+        time.sleep(wait)
+    r.raise_for_status()
+    hourly = r.json()['hourly']
+    return pd.DataFrame({h: np.array(hourly[f'wind_speed_{h}m'], float) for h in (10, 100)}, index=pd.to_datetime(hourly['time']))
+
+
+def daily_pattern(wind, lon, power):
+    """Means by month and hour of local solar time, where the sun is highest
+    around 12:00. Energy is % of the place's own average."""
+    wind = wind.set_axis(wind.index + pd.Timedelta(hours=round(lon / 15))).dropna()
+    # Each hour goes through the power curve before averaging.
+    output = pd.Series(np.interp(wind[100], CURVE_WS, power, right=0), wind.index)
+    energy = output.groupby([wind.index.month, wind.index.hour]).mean().unstack().to_numpy()
+    speeds = wind.groupby(wind.index.hour).mean()
+    return {
+        'energy': np.round(energy / output.mean() * 100).astype(int).tolist(),
+        'ws10': speeds[10].round(2).tolist(), 'ws100': speeds[100].round(2).tolist(),
+    }
+
+
+def build_daily():
+    power = np.array(turbine_entry(TURBINE)['powerKw'])
+    first, last = DAILY_YEARS
+    places = []
+    for key, (name, lat, lon) in DAILY_SITES.items():
+        parts = []
+        for start in range(first, last + 1, 5):
+            parts.append(fetch_hours(lat, lon, start, min(start + 4, last), 'era5'))
+            time.sleep(15)
+        places.append({'id': key, 'name': name, 'lat': lat, 'lon': lon, **daily_pattern(pd.concat(parts), lon, power)})
+        print(name, flush=True)
+    write('daily.json', {'years': DAILY_YEARS, 'powerKw': power.tolist(), 'places': places})
+
+
+# Whole years without a 29 February, the same as the Wind lab's numbers.
+HOUR_YEARS = (2021, 2023)
+HOUR_STEP = 0.15
+
+
+def build_hours():
+    """Every hour at the Wind lab's places, 100 m, one byte each."""
+    places = []
+    for key, (name, lat, lon) in SITES.items():
+        # The model behind wind_resource.py, so the charts agree with the sliders.
+        wind = fetch_hours(lat, lon, *HOUR_YEARS, 'ecmwf_ifs')[100].to_numpy()
+        assert not np.isnan(wind).any() and wind.max() < 255 * HOUR_STEP
+        # Solar time. The few hours pushed over the end go to the start.
+        steps = np.round(np.roll(wind, round(lon / 15)) / HOUR_STEP).astype(np.uint8)
+        places.append({'id': key, 'name': name, 'k': round(wind_resource._weibull_fit(wind)[1], 3),
+                       'speeds': base64.b64encode(steps.tobytes()).decode('ascii')})
+    write('hours.json', {'years': list(range(HOUR_YEARS[0], HOUR_YEARS[1] + 1)), 'step': HOUR_STEP, 'places': places})
 
 
 def build_world():
@@ -230,7 +365,7 @@ def world_probe():
 
 
 if __name__ == '__main__':
-    builders = {'layouts': build_layouts, 'turbines': build_turbines, 'roses': build_roses, 'world': build_world,
+    builders = {'layouts': build_layouts, 'sizes': build_sizes, 'turbines': build_turbines, 'roses': build_roses, 'daily': build_daily, 'hours': build_hours, 'world': build_world,
                 'thailand': build_thailand, 'farms': build_farms}
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('what', choices=list(builders))

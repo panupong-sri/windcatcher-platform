@@ -60,12 +60,18 @@ export const useWindCatcherStore = create<WindCatcherState>()(
 
       setLocation: (location) => set({ location, resource: null, singleResult: null, farmResult: null }),
       setYears: (years) => set({ years }),
-      setTi: (ti) => set({ ti }),
+      setTi: (ti) => set({ ti, singleResult: null, farmResult: null }),
       setResource: (resource) => set({ resource }),
       setTurbine: (turbineSelection, turbineDetail) =>
         set({ turbineSelection, turbineDetail, singleResult: null, farmResult: null }),
       setSingleResult: (singleResult) => set({ singleResult }),
-      setFarm: (partial) => set((s) => ({ farm: { ...s.farm, ...partial } })),
+      // A result must match the design on screen. The grid numbers change
+      // nothing until a new grid is generated.
+      setFarm: (partial) =>
+        set((s) => ({
+          farm: { ...s.farm, ...partial },
+          ...((partial.layout || partial.wakeModel) && { farmResult: null }),
+        })),
       setFarmResult: (farmResult) => set({ farmResult, selectedFarmTurbineId: 0 }),
       setSelectedFarmTurbineId: (selectedFarmTurbineId) => set({ selectedFarmTurbineId }),
     }),

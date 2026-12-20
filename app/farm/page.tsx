@@ -6,8 +6,10 @@ import { SlowNotice } from "@/components/SlowNotice";
 import { TurbinePicker } from "@/components/turbine/TurbinePicker";
 import { LayoutDesigner, MAX_TURBINES } from "@/components/farm/LayoutDesigner";
 import { WakeModelSelect } from "@/components/farm/WakeModelSelect";
+import { FarmView3D } from "@/components/farm/FarmView3D";
 import { FarmResultsDashboard } from "@/components/farm/FarmResultsDashboard";
-import { AnnotatedCard, AnnotationLabel } from "@/components/ui/blueprint";
+import { AnnotatedCard } from "@/components/ui/blueprint";
+import { StepPlaceholder, StepSection } from "@/components/ui/step-section";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -18,14 +20,15 @@ export default function WindFarmDesignPage() {
   const { location, years, ti, turbineSelection, turbineDetail, farm, farmResult, selectedFarmTurbineId, setTi, setTurbine, setFarm, setFarmResult, setSelectedFarmTurbineId } =
     useWindCatcherStore();
 
-  const [showTurbinePicker, setShowTurbinePicker] = useState(!turbineDetail);
+  const [changingTurbine, setChangingTurbine] = useState(false);
   const [simLoading, setSimLoading] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
 
-  const diameterM = turbineDetail?.spec.rotorDiameterM ?? 100;
-
   async function handleSimulate() {
-    if (!location || !turbineSelection || farm.layout.length === 0) return;
+    if (!location) return setSimError("Choose a location in Step 1 first.");
+    if (!turbineSelection) return setSimError("Choose a turbine in Step 2 first.");
+    if (farm.layout.length === 0) return setSimError("Add at least one turbine to the layout in Step 3 first.");
+    if (farm.layout.length > MAX_TURBINES) return setSimError(`The layout can have up to ${MAX_TURBINES} turbines. Remove some in Step 3.`);
     setSimLoading(true);
     setSimError(null);
     try {
@@ -38,6 +41,17 @@ export default function WindFarmDesignPage() {
         layout: farm.layout,
         wakeModel: farm.wakeModel,
       });
+      const now = useWindCatcherStore.getState();
+      if (
+        now.location !== location ||
+        now.turbineSelection !== turbineSelection ||
+        now.ti !== ti ||
+        now.farm.layout !== farm.layout ||
+        now.farm.wakeModel !== farm.wakeModel
+      ) {
+        setSimError("The design changed during the simulation. Simulate again.");
+        return;
+      }
       setFarmResult(result);
     } catch (e) {
       setSimError(e instanceof ApiClientError ? e.message : "Farm simulation failed. Try again.");
@@ -46,90 +60,132 @@ export default function WindFarmDesignPage() {
     }
   }
 
-  return (
-    <div className="space-y-8">
-      <SiteSelector mapClassName="h-64" />
+  const ready = location && turbineSelection && turbineDetail && farmResult;
 
-      <AnnotatedCard accent="wind" className="space-y-3">
-        <div className="flex items-center justify-between">
-          <AnnotationLabel>Turbine model</AnnotationLabel>
-          <button type="button" onClick={() => setShowTurbinePicker((v) => !v)} className="font-mono text-[11px] text-wind-700 uppercase hover:underline">
-            {turbineDetail ? "Change turbine" : "Pick a turbine"}
-          </button>
-        </div>
-        {turbineDetail && !showTurbinePicker ? (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+  return (
+    <div className="space-y-12">
+      <StepSection n={1} title="Choose the location" hint="Click the map or enter coordinates. Single Turbine uses the same site.">
+        <SiteSelector mapClassName="h-64" />
+      </StepSection>
+
+      <StepSection n={2} title="Choose the turbine" hint="Every turbine in the farm is this model. Single Turbine uses the same one.">
+        {turbineDetail && !changingTurbine ? (
+          <AnnotatedCard accent="wind" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
             <span className="font-medium text-ink-900">{turbineDetail.label}</span>
             <span className="font-mono text-xs text-ink-500">
               {turbineDetail.spec.ratedKw.toLocaleString()} kW · Ø{turbineDetail.spec.rotorDiameterM} m · hub {turbineDetail.spec.hubHeightM} m
             </span>
-          </div>
+            <Button type="button" size="sm" variant="outline" onClick={() => setChangingTurbine(true)}>
+              Change turbine
+            </Button>
+          </AnnotatedCard>
         ) : (
-          <TurbinePicker
-            selectedName={turbineSelection?.kind === "preset" ? turbineSelection.name : turbineDetail ? "custom" : null}
-            onSelect={(selection, label, spec, curve) => {
-              setTurbine(selection, { label, spec, curve });
-              setShowTurbinePicker(false);
-            }}
-          />
+          <div className="space-y-3">
+            <TurbinePicker
+              selectedName={turbineSelection?.kind === "preset" ? turbineSelection.name : turbineDetail ? "custom" : null}
+              onSelect={(selection, label, spec, curve) => {
+                setTurbine(selection, { label, spec, curve });
+                setChangingTurbine(false);
+              }}
+            />
+            {turbineDetail && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setChangingTurbine(false)}>
+                Keep {turbineDetail.label}
+              </Button>
+            )}
+          </div>
         )}
-      </AnnotatedCard>
+      </StepSection>
 
-      {location && turbineDetail && (
-        <>
+      <StepSection n={3} title="Lay out the farm" hint="Generate a grid, then drag, add or remove turbines by hand.">
+        {turbineDetail ? (
           <LayoutDesigner
             layout={farm.layout}
             onLayoutChange={(layout) => setFarm({ layout })}
             gridParams={farm.gridParams}
             onGridParamsChange={(gridParams) => setFarm({ gridParams })}
-            diameterM={diameterM}
+            diameterM={turbineDetail.spec.rotorDiameterM}
           />
+        ) : (
+          <StepPlaceholder>Choose a turbine in Step 2 first. The spacing depends on its rotor size.</StepPlaceholder>
+        )}
+      </StepSection>
 
-          <AnnotatedCard accent="wind" className="space-y-3">
-            <AnnotationLabel>Simulation setup</AnnotationLabel>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <WakeModelSelect value={farm.wakeModel} onChange={(wakeModel) => setFarm({ wakeModel })} />
-              <div>
-                <Label className="mb-1 text-xs font-normal">Turbulence intensity (assumed)</Label>
-                <Input type="number" step="0.01" min={0.03} max={0.3} value={ti} onChange={(e) => setTi(Number(e.target.value))} />
-              </div>
-              <div className="flex items-end">
-                <Button
-                  type="button"
-                  className="w-full"
-                  disabled={simLoading || farm.layout.length === 0 || farm.layout.length > MAX_TURBINES}
-                  onClick={handleSimulate}
-                >
-                  {simLoading ? "Simulating farm…" : "Simulate farm"}
-                </Button>
-              </div>
+      <StepSection
+        n={4}
+        title="Simulate the farm"
+        hint="Choose how the wakes are calculated, then run a full year of wind. Simulate again after any change above."
+      >
+        <AnnotatedCard accent="wind" className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <WakeModelSelect value={farm.wakeModel} onChange={(wakeModel) => setFarm({ wakeModel })} />
+            <div>
+              <Label htmlFor="farm-ti" className="mb-1 text-xs font-normal">
+                Turbulence intensity (assumed)
+              </Label>
+              <Input id="farm-ti" type="number" step="0.01" min={0.03} max={0.3} value={ti} onChange={(e) => setTi(Number(e.target.value))} />
             </div>
-            {simLoading && <SlowNotice />}
-            {simError && <p className="text-xs text-negative">{simError}</p>}
-          </AnnotatedCard>
-
-          {farmResult ? (
-            <FarmResultsDashboard
-              result={farmResult}
-              selectedTurbineId={selectedFarmTurbineId}
-              onSelectTurbine={setSelectedFarmTurbineId}
-              diameterM={diameterM}
-              location={location}
-              years={years}
-              ti={ti}
-              turbine={turbineSelection!}
-              layout={farm.layout}
-              wakeModel={farm.wakeModel}
-            />
-          ) : (
-            <AnnotatedCard dashed className="flex h-40 flex-col items-center justify-center text-center">
-              <p className="max-w-sm text-sm text-ink-600">
-                Lay out your farm and hit Simulate to see total &amp; per-turbine AEP, an interactive power heatmap, time series, and the wake map.
-              </p>
-            </AnnotatedCard>
+          </div>
+          <Button
+            type="button"
+            className="w-full font-mono text-sm tracking-wide uppercase"
+            disabled={simLoading}
+            onClick={handleSimulate}
+          >
+            {simLoading ? "Simulating…" : "Simulate farm"}
+          </Button>
+          {simLoading && <SlowNotice />}
+          {simError && (
+            <p role="alert" className="text-sm text-negative">
+              {simError}
+            </p>
           )}
-        </>
-      )}
+        </AnnotatedCard>
+      </StepSection>
+
+      <StepSection
+        n={5}
+        title="Review the results"
+        hint="Yearly energy and wake loss for the farm and each turbine. Click a turbine to inspect it."
+      >
+        {ready ? (
+          <FarmResultsDashboard
+            result={farmResult}
+            selectedTurbineId={selectedFarmTurbineId}
+            onSelectTurbine={setSelectedFarmTurbineId}
+            diameterM={turbineDetail.spec.rotorDiameterM}
+            location={location}
+            years={years}
+            ti={ti}
+            turbine={turbineSelection}
+            layout={farm.layout}
+            wakeModel={farm.wakeModel}
+          />
+        ) : (
+          <StepPlaceholder>Simulate the farm in Step 4 to see the results.</StepPlaceholder>
+        )}
+      </StepSection>
+
+      <StepSection
+        n={6}
+        title="Explore the wakes in 3D"
+        hint="Starts with this site's average wind speed and most common direction. Change them in the wind console."
+      >
+        {ready ? (
+          <FarmView3D
+            location={location}
+            years={years}
+            ti={ti}
+            turbine={turbineSelection}
+            turbineDetail={turbineDetail}
+            layout={farm.layout}
+            wakeModel={farm.wakeModel}
+            resource={farmResult.resource}
+          />
+        ) : (
+          <StepPlaceholder>Simulate the farm in Step 4 to see its wakes in 3D.</StepPlaceholder>
+        )}
+      </StepSection>
     </div>
   );
 }

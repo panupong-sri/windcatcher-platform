@@ -1,6 +1,6 @@
 /** Sentences worked out from what the world map is showing. */
 import { costFactor, IRENA_2024 } from "./lcoe";
-import { CLASS_III, countryValue, delivered, LARGE, LAYERS, lcoeAt, type Country, type Layer, type View, type World } from "./maps";
+import { areas, CLASS_III, countryValue, delivered, LARGE, LAYERS, lcoeAt, type Country, type Grid, type Layer, type View, type World } from "./maps";
 
 const pct = (share: number) => {
   const v = share * 100;
@@ -111,8 +111,29 @@ export function rankInsight(countries: Country[], layer: Layer, view: View, fina
 
 const NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-/** rows: latitude of each grid row. months: rowMonths(). */
-export function latitudeInsight(rows: number[], months: number[][]): string {
+/** Share of the differences in average wind that latitude explains, 0 to 1:
+ * how far the rows' means spread, against how far all cells do. */
+export function latitudeShare(grid: Grid): number {
+  const { ws, row } = grid.cells;
+  const weights = areas(grid);
+  const rows: { sum: number; weight: number }[] = [];
+  let sum = 0;
+  let weight = 0;
+  ws.forEach((v, i) => {
+    const r = (rows[row[i]] ??= { sum: 0, weight: 0 });
+    r.sum += v * weights[i];
+    r.weight += weights[i];
+    sum += v * weights[i];
+    weight += weights[i];
+  });
+  const mean = sum / weight;
+  const all = ws.reduce((s, v, i) => s + weights[i] * (v - mean) ** 2, 0);
+  const between = rows.reduce((s, r) => s + r.weight * (r.sum / r.weight - mean) ** 2, 0);
+  return all ? between / all : 0;
+}
+
+/** rows: latitude of each grid row. months: rowMonths(). explained: latitudeShare(). */
+export function latitudeInsight(rows: number[], months: number[][], explained: number): string {
   const band = (lo: number, hi: number) => {
     const mean = months.map((m) => {
       const inside = m.filter((v, r) => rows[r] >= lo && rows[r] < hi && Number.isFinite(v));
@@ -124,5 +145,24 @@ export function latitudeInsight(rows: number[], months: number[][]): string {
   };
   const north = band(50, 60);
   const tropics = band(5, 20);
-  return `Between 50°N and 60°N, ${north.best} makes ${north.ratio} times as much as ${north.worst}. In the northern tropics (5°N to 20°N), ${tropics.best} is best and ${tropics.worst} weakest. This is an average around the globe, so single countries differ.`;
+  return `Between 50°N and 60°N, ${north.best} makes ${north.ratio} times as much as ${north.worst}. In the northern tropics (5°N to 20°N), ${tropics.best} is best and ${tropics.worst} weakest. Latitude explains about ${pct(explained)} of the differences in average wind between places on land. The rest comes from things like coasts, mountains and local weather.`;
+}
+
+/** Wind against financing: a country that is windier than Thailand, yet dearer. */
+export function scatterInsight(countries: Country[], view: View): string {
+  const list = countries
+    .filter((c) => c.cells >= LARGE && c.extra !== undefined)
+    .map((c) => ({ c, cf: countryValue(c, "cf", view, 0), plain: countryValue(c, "lcoe", view, 0), cost: countryValue(c, "lcoe", view, c.extra) }));
+  const thai = list.find((d) => d.c.iso === "THA");
+  if (!thai) return "";
+  const { cf, lcoe } = LAYERS;
+  const beaten = list.filter((d) => d.cf > thai.cf * 1.25 && d.cost > thai.cost).sort((a, b) => b.cf - a.cf);
+  if (beaten.length) {
+    const { c, ...d } = beaten[0];
+    return `${c.name} gets ${(d.cf / thai.cf).toFixed(1)} times Thailand's capacity factor, ${cf.format(d.cf)} against ${cf.format(thai.cf)}, yet its power costs more: ${lcoe.format(d.cost)} against ${lcoe.format(thai.cost)}. With the same financing everywhere it would cost ${lcoe.format(d.plain)}.`;
+  }
+  // Otherwise the windier half of countries with the dearest loan.
+  const middle = [...list].sort((a, b) => a.cf - b.cf)[Math.floor(list.length / 2)].cf;
+  const { c, ...d } = list.filter((e) => e.cf >= middle).sort((a, b) => b.cost / b.plain - a.cost / a.plain)[0];
+  return `Financing takes the most from ${c.name}: its wind would give ${lcoe.format(d.plain)} with the same financing everywhere, but its own makes it ${lcoe.format(d.cost)}. Thailand is at ${lcoe.format(thai.cost)}.`;
 }

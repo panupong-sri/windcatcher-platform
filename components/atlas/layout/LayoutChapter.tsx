@@ -7,7 +7,8 @@ import {
   type Farm, type Rose,
 } from "@/lib/atlas/layout";
 import { modelInsight, pct, rankInsight, roseInsight, spacingInsight, turnInsight, type Range } from "@/lib/atlas/layoutInsights";
-import { ChapterIntro, Choice, Field, Panel, ScaleKey, Slider } from "../ui";
+import { layoutEnding } from "@/lib/atlas/endings";
+import { ChapterEnd, ChapterIntro, Choice, Field, Panel, ScaleKey, Slider, Step } from "../ui";
 import { WAKE_GRADIENT } from "@/lib/atlas/color";
 import { FarmMap, MAP_MAX } from "./FarmMap";
 import { RankChart } from "./RankChart";
@@ -71,9 +72,9 @@ export function LayoutChapter({ farm, roses }: { farm: Farm; roses: Rose[] }) {
 
   return (
     <div className="mx-auto max-w-[1480px] border-t border-night-700 px-4 py-12 sm:px-6">
-      <ChapterIntro id="layout" title="Layout and wakes">
-        Sixteen {farm.turbine.name} turbines, always the same machines. Turn the farm, change its shape or spread it out, and watch what the
-        wakes take.
+      <ChapterIntro id="layout" title="How much do turbines take from each other?">
+        Sixteen {farm.turbine.name} turbines, always the same machines. Each one leaves slower wind behind it, its wake. Turn the
+        farm, change its shape or spread it out, and watch what the wakes take.
       </ChapterIntro>
 
       <div className="mt-6 flex flex-wrap items-end gap-x-6 gap-y-4">
@@ -88,11 +89,14 @@ export function LayoutChapter({ farm, roses }: { farm: Farm; roses: Rose[] }) {
         </Field>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Step n={1} title="Which way should the farm face?">
+        Turning it costs nothing, because the land and the turbines stay the same.
+      </Step>
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Panel
           title="The farm and its wakes"
           hint="Drag the white handle to turn the farm. Choose a petal of the wind rose to blow the wind from there."
-          className="lg:row-span-2"
+          className="xl:row-span-2"
         >
           <FarmMap farm={farm} rose={rose} layout={layout} spacing={spacing} turn={turn} model={model} from={windFrom} onTurn={setTurn} onFrom={(d) => set({ from: d })} />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-haze-400">
@@ -134,7 +138,10 @@ export function LayoutChapter({ farm, roses }: { farm: Farm; roses: Rose[] }) {
         </Panel>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Step n={2} title="What else helps: more space, or another shape?">
+        More space always cuts the loss, but it takes land. Shape only matters when the wind has favourite directions.
+      </Step>
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Panel
           title="More land, or a better angle"
           hint="Wake loss at each spacing. The band runs from the best to the worst angle."
@@ -150,6 +157,7 @@ export function LayoutChapter({ farm, roses }: { farm: Farm; roses: Rose[] }) {
           <RankChart title={rose.name} here={here} even={rose.id === "even" ? null : inEven} layout={layout} turn={later} onLayout={(l) => set({ layout: l })} />
         </Panel>
       </div>
+      <ChapterEnd next="sizes" title="One big or many small?">{layoutEnding(curve, farm.count)}</ChapterEnd>
     </div>
   );
 }

@@ -36,12 +36,8 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           <li>
             <strong className="text-ink-900">Wind Farm Design</strong> — place multiple turbines of
             that same type, choose a wake deficit model, and simulate the whole farm — AEP, per-turbine
-            wake loss, and an interactive wake heatmap.
-          </li>
-          <li>
-            <strong className="text-ink-900">3D View</strong> — a volumetric render of the same wake
-            physics, so you can see the deficit as a real 3D flow field around the farm rather than a
-            flat map.
+            wake loss, and an interactive wake heatmap. The last step shows the same wake physics as a
+            3D flow field around the farm.
           </li>
         </ol>
         <WindWorkflowDiagram />
@@ -49,8 +45,7 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           head={["Tab", "Input", "Output"]}
           rows={[
             ["Single Turbine", "Location, hub height, turbine model", "Wind rose, Weibull fit, annual energy, capacity factor"],
-            ["Wind Farm Design", "Turbine layout, wake model", "Farm AEP, per-turbine wake loss, wake heatmap"],
-            ["3D View", "Same farm layout + wake model", "Raymarched 3D wake volume, wind streaks, section planes"],
+            ["Wind Farm Design", "Turbine layout, wake model", "Farm AEP, per-turbine wake loss, wake heatmap, 3D wake volume with streaks and section planes"],
           ]}
         />
       </>
@@ -64,24 +59,25 @@ export const WIKI_ARTICLES: WikiArticle[] = [
     content: (
       <>
         <p className="text-sm text-ink-600">
-          WindCatcher pulls real historical hourly wind data from{" "}
+          WindCatcher pulls historical hourly wind data from{" "}
           <a href="https://open-meteo.com/en/docs/historical-weather-api" target="_blank" rel="noopener" className="text-blueprint-600 hover:underline">
-            Open-Meteo&rsquo;s ERA5 reanalysis archive
+            Open-Meteo&rsquo;s historical weather archive
           </a>{" "}
-          — a free, global weather API. Both wind speed and direction are fetched at 10&nbsp;m and
+          — a free, global weather API. For these years it holds ECMWF&rsquo;s IFS weather model on a 9&nbsp;km grid: model output, not
+          measurements at the site. Both wind speed and direction are fetched at 10&nbsp;m and
           100&nbsp;m, for every hour of 2021–2023.
         </p>
 
         <h3 className="mb-1 mt-4 font-heading text-base font-semibold text-ink-900">Extrapolating to hub height</h3>
         <p className="text-sm text-ink-600">
-          Wind speed increases with height above ground. The two measurement levels let WindCatcher fit
+          Wind speed increases with height above ground. The two model levels let WindCatcher fit
           a power-law shear exponent per timestep, then extrapolate to the turbine&rsquo;s actual hub
           height:
         </p>
         <WikiFormula tex="v(h) = v_\text{ref} \left(\frac{h}{h_\text{ref}}\right)^{\alpha}" />
         <WikiVars
           items={[
-            { symbol: "v_\\text{ref}", desc: "reanalysis wind speed at the 10 m or 100 m reference height" },
+            { symbol: "v_\\text{ref}", desc: "model wind speed at the 10 m or 100 m reference height" },
             { symbol: "\\alpha", desc: "shear exponent — fit from the 10m/100m pair, clamped to 0.05–0.4 to avoid noisy extrapolation" },
           ]}
         />
@@ -281,12 +277,12 @@ export const WIKI_ARTICLES: WikiArticle[] = [
   {
     id: "w-3d-view",
     title: "The 3D Wake Visualization",
-    tagline: "How the volumetric wake render in the 3D View tab actually works.",
+    tagline: "How the 3D wakes in the last step of Wind Farm Design actually work.",
     section: "Layout & Geometry",
     content: (
       <>
         <p className="text-sm text-ink-600">
-          The 3D View tab renders the same wake deficit field as the 2D heatmap, but as a true 3D volume
+          The last step of Wind Farm Design renders the same wake deficit field as the 2D heatmap, but as a true 3D volume
           around the farm rather than a flat slice — the effective wind speed is sampled on a grid
           spanning the full site footprint and height range, then rendered with GPU raymarching so you
           can see the wake&rsquo;s shape from any angle.
@@ -303,7 +299,7 @@ export const WIKI_ARTICLES: WikiArticle[] = [
         />
         <Wake3DFigure />
         <WikiCallout variant="info">
-          This is the same PyWake simulation result as the Wind Farm Design tab — the 3D view doesn&rsquo;t
+          This is the same PyWake simulation as the results and the 2D wake map — the 3D view doesn&rsquo;t
           change the physics, only how the deficit field is displayed.
         </WikiCallout>
       </>

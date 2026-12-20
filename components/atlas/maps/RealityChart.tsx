@@ -7,7 +7,6 @@ import type { Farms } from "@/lib/atlas/thailand";
 import { nationOutput, realityInsight } from "@/lib/atlas/thailandInsights";
 import { Legend, Panel, useWidth } from "../ui";
 
-const ROW = 58;
 const MAX = 40;
 
 /** Reported output of real wind farms beside what the map's wind gives. */
@@ -18,12 +17,14 @@ export function RealityChart({ farms, costs }: { farms: Farms; costs: Costs }) {
     ...farms.farms.filter((f) => f.real && f.cf !== null).map((f) => ({ name: f.name, note: f.real!.years.map(([y]) => y).join(", "), real: f.real!.years.map(([, v]) => v), model: delivered(f.cf!, costs) })),
     { name: "All Thai wind farms", note: `${nation.year}`, real: [nationOutput(nation)], model: delivered(nation.cf, costs) },
   ];
+  // Level with the ranking beside it on wide screens.
+  const ROW = width > 560 ? 80 : 58;
   const x = (v: number) => 8 + (Math.min(v, MAX) / MAX) * (width - 24);
   const height = rows.length * ROW + 20;
   return (
     <Panel
       title="Does the map match real wind farms?"
-      hint="Capacity factor. The model uses each farm's own turbine size, hub height and position, and the losses set in the cost panel. Nothing was adjusted to fit."
+      hint="Capacity factor. The model uses each farm's own turbine size, hub height and position, and the losses set in the World chapter. Nothing was adjusted to fit."
       insight={realityInsight(farms, costs)}
     >
       <Legend items={[{ id: "real", name: "Reported output", color: HOME }, { id: "model", name: "Model", color: DELIVERED }]} />
@@ -38,7 +39,7 @@ export function RealityChart({ farms, costs }: { farms: Farms; costs: Costs }) {
             </g>
           ))}
           {rows.map((r, i) => {
-            const y = i * ROW + 38;
+            const y = i * ROW + (ROW > 58 ? 46 : 38);
             const real = r.real.map(x);
             return (
               <g key={r.name}>

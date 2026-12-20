@@ -9,7 +9,7 @@ import { HAS_SATELLITE } from "@/lib/satellite";
 import { useWindCatcherStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-/** Map and coordinate box shared by the Single Turbine and Wind Farm Design tabs. */
+/** Map and coordinate box shared by the Single Turbine and Wind Farm Design pages. */
 export function SiteSelector({ mapClassName = "h-80" }: { mapClassName?: string }) {
   const { location, setLocation } = useWindCatcherStore();
   const [failed, setFailed] = useState(false);

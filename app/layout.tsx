@@ -22,7 +22,7 @@ const plexMono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "WindCatcher — wind turbine and wind farm simulator",
   description:
-    "Read the wind climate anywhere, estimate a turbine's yearly energy, and design a wind farm with wake losses in 2D and 3D. Built on ERA5 wind data and PyWake.",
+    "Read the wind climate anywhere, estimate a turbine's yearly energy, and design a wind farm with wake losses in 2D and 3D. Built on ECMWF wind data and PyWake.",
 };
 
 export const viewport: Viewport = {

@@ -64,16 +64,16 @@ export function CostPanel() {
   return (
     <Panel
       title="What it costs to build and run"
-      hint="Starts from IRENA's 2024 averages for wind farms on land. Both turbines use the same cost per kW, though a low-wind turbine usually costs more. Losses are our assumption."
+      hint="Starts from IRENA's 2024 averages for wind farms on land. Both turbines use the same cost per kW, though a low-wind turbine usually costs more. The discount rate is above inflation. Losses cover wakes, downtime and cables, and are our assumption."
       actions={<TextButton onClick={() => setCosts(DEFAULT_COSTS)}>Reset costs</TextButton>}
       insight={`Cutting the build cost by 10% lowers LCOE by ${change(costFactor({ ...costs, capex: costs.capex * 0.9 }))}. One more point on the discount rate raises it by ${change(costFactor(costs, 1))}. These change every place by the same share.`}
     >
-      <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-5">
         <Slider label="Build cost" value={costs.capex} display={`$${costs.capex.toLocaleString("en-US")}/kW`} min={601} max={3001} step={10} onChange={(capex) => setCosts({ capex })} />
         <Slider label="Running cost" value={costs.om} display={`$${costs.om}/kW a year`} min={15} max={100} onChange={(om) => setCosts({ om })} />
-        <Slider label="Discount rate, above inflation" value={costs.rate} display={`${costs.rate}%`} min={1} max={12} step={0.5} onChange={(rate) => setCosts({ rate })} />
+        <Slider label="Real discount rate" value={costs.rate} display={`${costs.rate}%`} min={1} max={12} step={0.5} onChange={(rate) => setCosts({ rate })} />
         <Slider label="Lifetime" value={costs.life} display={`${costs.life} years`} min={15} max={35} onChange={(life) => setCosts({ life })} />
-        <Slider label="Losses: wakes, downtime, cables" value={costs.losses} display={`${costs.losses}%`} min={5} max={30} onChange={(losses) => setCosts({ losses })} />
+        <Slider label="Losses" value={costs.losses} display={`${costs.losses}%`} min={5} max={30} onChange={(losses) => setCosts({ losses })} />
       </div>
     </Panel>
   );

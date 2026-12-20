@@ -175,6 +175,8 @@ export type Country = {
   iso: string;
   name: string;
   cells: number;
+  /** Relative land area, for sizing marks. */
+  area: number;
   ws: Record<Land, number>;
   /** Before losses, %. */
   cf: Record<MapTurbine, Record<Land, number>>;
@@ -199,6 +201,7 @@ export function countryMeans(world: World, finance: Finance): Country[] {
       iso,
       name,
       cells: list.length,
+      area,
       ws: { typical: mean(cells.ws), top: mean(cells.wsTop) },
       cf: { V80: both(cells.cf.V80), LOWWIND: both(cells.cf.LOWWIND) },
       season: seasonality(cells.months.map((m) => mean(m.map((v, i) => v * cells.cf.V80.typical[i])))),

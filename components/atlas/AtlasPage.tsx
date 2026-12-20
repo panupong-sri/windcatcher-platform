@@ -2,18 +2,24 @@
 
 import { useChapterLinks } from "@/lib/atlas/useChapterLinks";
 import { useFarm } from "@/lib/atlas/useFarm";
+import { ChapterBar } from "./ChapterBar";
+import { PlatformHero } from "./PlatformHero";
 import { LayoutChapter } from "./layout/LayoutChapter";
 import { ThailandChapter } from "./maps/ThailandChapter";
 import { WorldChapter } from "./maps/WorldChapter";
+import { SizesChapter } from "./sizes/SizesChapter";
 import { SourcesChapter } from "./SourcesChapter";
+import { SummaryChapter } from "./summary/SummaryChapter";
 import { WindChapter } from "./wind/WindChapter";
 
-const CHAPTERS = [
-  ["wind-lab", "Wind lab"],
+const CHAPTERS: [id: string, name: string][] = [
   ["world", "World"],
   ["thailand", "Thailand"],
+  ["wind-lab", "One turbine"],
   ["layout", "Layout and wakes"],
-  ["sources", "Sources and limits"],
+  ["sizes", "One big or many small"],
+  ["summary", "What moves the cost"],
+  ["sources", "Sources"],
 ];
 
 export function AtlasPage() {
@@ -22,26 +28,25 @@ export function AtlasPage() {
 
   return (
     <>
-      <div className="mx-auto max-w-[1480px] px-4 pt-10 pb-8 sm:px-6 sm:pt-14">
-        <h1 className="text-3xl leading-tight font-semibold text-haze-100 sm:text-4xl">Wind Atlas</h1>
+      <PlatformHero />
+      <div className="mx-auto max-w-[1480px] px-4 pt-10 pb-8 sm:px-6">
+        <h2 id="atlas" className="scroll-mt-20 text-3xl leading-tight font-semibold text-haze-100 sm:text-4xl">
+          Wind Atlas
+        </h2>
         <p className="mt-3 max-w-2xl text-base leading-relaxed text-haze-300">
-          Small differences in wind become big differences in energy, and turbines take wind from each other. Start with one turbine, look
-          at the world and zoom into Thailand, then build a farm.
+          Where is wind power cheap, and why there? Start with the world and zoom in on Thailand. Then put up one turbine, build a farm where
+          turbines take wind from each other, and find out which choice changes the cost most.
         </p>
-        <nav aria-label="Chapters" className="mt-5 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-          {CHAPTERS.map(([id, name]) => (
-            <a key={id} href={`#${id}`} className="text-haze-100 underline decoration-night-600 underline-offset-4 pointer-coarse:py-2.5 hover:decoration-wind-300">
-              {name}
-            </a>
-          ))}
-        </nav>
       </div>
+      <ChapterBar chapters={CHAPTERS} />
       {data ? (
         <>
-          <WindChapter file={data.turbines} roses={data.roses} />
           <WorldChapter />
           <ThailandChapter />
+          <WindChapter file={data.turbines} roses={data.roses} />
           <LayoutChapter farm={data.farm} roses={data.roses} />
+          <SizesChapter file={data.turbines} roses={data.roses} />
+          <SummaryChapter farm={data.farm} roses={data.roses} file={data.turbines} />
         </>
       ) : failed ? (
         <p role="alert" className="px-6 py-24 text-center text-sm text-wind-300">

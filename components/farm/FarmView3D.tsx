@@ -1,34 +1,63 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import Link from "next/link";
-import { AnnotatedCard, AnnotationLabel } from "@/components/ui/blueprint";
+import { useEffect, useRef, useState } from "react";
 import { Scene, type SceneTurbine, type WakeDisplay } from "@/components/threed";
 import { SceneControls } from "@/components/threed/SceneControls";
 import { ThreeErrorBoundary } from "@/components/threed/ThreeErrorBoundary";
 import type { ViewPreset } from "@/components/threed/CameraRig";
 import { displayMaxDeficit } from "@/components/threed/volumeGpu";
-import { useWindCatcherStore } from "@/lib/store";
 import { useFlowVolume } from "@/lib/useFlowVolume";
-import { generateGrid, DEFAULT_GRID_PARAMS } from "@/lib/layoutGrid";
+import type { TurbineDetail } from "@/lib/store";
+import type { LayoutPoint, Location, TurbineSelection, WindResource } from "@/lib/types";
 
-export default function WindCatcher3DPage() {
-  const { location, years, ti, turbineSelection, turbineDetail, farm, resource } = useWindCatcherStore();
+type Props = {
+  location: Location;
+  years: number;
+  ti: number;
+  turbine: TurbineSelection;
+  turbineDetail: TurbineDetail;
+  layout: LayoutPoint[];
+  wakeModel: string;
+  /** Wind at the site, from the farm simulation. */
+  resource: WindResource;
+};
 
-  const usingDemoLayout = farm.layout.length === 0;
-  const layout = useMemo(() => {
-    if (farm.layout.length > 0) return farm.layout;
-    if (!turbineDetail) return [];
-    return generateGrid(DEFAULT_GRID_PARAMS, turbineDetail.spec.rotorDiameterM);
-  }, [farm.layout, turbineDetail]);
+/** The site's mean speed and most common direction, on the sliders' steps. */
+function startWind({ meanWindSpeed, sectors }: WindResource) {
+  const main = sectors.reduce((best, s) => (s.freqPct > best.freqPct ? s : best), sectors[0]);
+  return {
+    ws: Math.min(25, Math.max(3, Math.round(meanWindSpeed * 2) / 2)),
+    wd: (Math.round(main.dirDeg / 5) * 5) % 360,
+  };
+}
 
-  const prevailingWd = useMemo(() => {
-    if (!resource) return 270;
-    return resource.sectors.reduce((best, s) => (s.freqPct > best.freqPct ? s : best), resource.sectors[0]).dirDeg;
-  }, [resource]);
+/** 3D wakes of the simulated farm. Loads when it comes near the screen, and
+ * stops drawing while it is out of view. */
+export function FarmView3D(props: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
-  const [ws, setWs] = useState(resource?.meanWindSpeed ?? 9);
-  const [wd, setWd] = useState(prevailingWd);
+  useEffect(() => {
+    if (!box.current) return;
+    const watch = new IntersectionObserver(
+      ([entry]) => {
+        setNear(entry.isIntersecting);
+        if (entry.isIntersecting) setLoaded(true);
+      },
+      { rootMargin: "200px" },
+    );
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, []);
+
+  return <div ref={box}>{loaded ? <WakeScene {...props} active={near} /> : <div className="h-[64vh] min-h-[520px] border border-paper-200 bg-paper-50" />}</div>;
+}
+
+function WakeScene({ location, years, ti, turbine, turbineDetail, layout, wakeModel, resource, active }: Props & { active: boolean }) {
+  const wheelZoom = useRef(false);
+  const [ws, setWs] = useState(() => startWind(resource).ws);
+  const [wd, setWd] = useState(() => startWind(resource).wd);
   const [display, setDisplay] = useState<WakeDisplay>({ volume: true, streaks: true, hubPlane: false, windSection: false });
   const [threshold, setThreshold] = useState(0.05);
   const [density, setDensity] = useState(1);
@@ -40,9 +69,9 @@ export default function WindCatcher3DPage() {
     location,
     years,
     ti,
-    turbine: turbineSelection,
+    turbine,
     layout,
-    wakeModel: farm.wakeModel,
+    wakeModel,
     ws,
     wd,
   });
@@ -78,63 +107,42 @@ export default function WindCatcher3DPage() {
       }
     : null;
 
-  if (!turbineDetail) {
-    return (
-      <AnnotatedCard dashed className="flex h-64 flex-col items-center justify-center text-center">
-        <AnnotationLabel className="mb-2 block">No turbine selected</AnnotationLabel>
-        <p className="max-w-sm text-sm text-ink-600">
-          Pick a turbine on the{" "}
-          <Link href="/" className="text-wind-700 underline">
-            Single Turbine
-          </Link>{" "}
-          page first — the 3D view reuses that selection.
-        </p>
-      </AnnotatedCard>
-    );
-  }
-
-  if (!location) {
-    return (
-      <AnnotatedCard dashed className="flex h-64 flex-col items-center justify-center text-center">
-        <AnnotationLabel className="mb-2 block">No site selected</AnnotationLabel>
-        <p className="max-w-sm text-sm text-ink-600">Set a location on the Single Turbine or Wind Farm Design page first.</p>
-      </AnnotatedCard>
-    );
-  }
-
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <AnnotationLabel>3D wind farm showcase — {turbineDetail.label}</AnnotationLabel>
-        {usingDemoLayout && (
-          <span className="font-mono text-[11px] text-ink-500">
-            Showing a demo 4×4 layout —{" "}
-            <Link href="/farm" className="text-wind-700 underline">
-              design your own farm
-            </Link>{" "}
-            to visualize it here.
-          </span>
-        )}
-      </div>
-      <div className="relative h-[72vh] min-h-[520px] overflow-hidden border border-paper-200 bg-paper-50">
-        <ThreeErrorBoundary>
-          <Scene
-            turbines={sceneTurbines}
-            hubHeightM={turbineDetail.spec.hubHeightM}
-            rotorDiameterM={turbineDetail.spec.rotorDiameterM}
-            cutInMs={turbineDetail.spec.cutInMs}
-            wdDeg={wd}
-            ambientWsMs={ws}
-            selectedId={selectedId}
-            onSelectTurbine={setSelectedId}
-            volume={volume}
-            display={display}
-            threshold={threshold}
-            density={density}
-            spinning={spinning}
-            view={view}
-          />
-        </ThreeErrorBoundary>
+      <div className="relative h-[64vh] min-h-[520px] overflow-hidden border border-paper-200 bg-paper-50">
+        {/* The page keeps the mouse wheel until the visitor clicks the scene. */}
+        <div
+          className="h-full"
+          onPointerDownCapture={() => {
+            wheelZoom.current = true;
+          }}
+          onPointerLeave={() => {
+            wheelZoom.current = false;
+          }}
+          onWheelCapture={(e) => {
+            if (!wheelZoom.current) e.stopPropagation();
+          }}
+        >
+          <ThreeErrorBoundary>
+            <Scene
+              turbines={sceneTurbines}
+              hubHeightM={turbineDetail.spec.hubHeightM}
+              rotorDiameterM={turbineDetail.spec.rotorDiameterM}
+              cutInMs={turbineDetail.spec.cutInMs}
+              wdDeg={wd}
+              ambientWsMs={ws}
+              selectedId={selectedId}
+              onSelectTurbine={setSelectedId}
+              volume={volume}
+              display={display}
+              threshold={threshold}
+              density={density}
+              spinning={spinning}
+              view={view}
+              active={active}
+            />
+          </ThreeErrorBoundary>
+        </div>
         <SceneControls
           ws={ws}
           onWsChange={setWs}
@@ -167,7 +175,7 @@ export default function WindCatcher3DPage() {
         The wake is a true 3D field: PyWake evaluates effective wind speed on a ~128×128×32 grid around the farm for the
         chosen speed and direction, and the browser raymarches it on the GPU. Flow streaks, the hub-height plane and the
         along-wind section are all sampled from that same volume, so every view shows the same physics as the 2D wake
-        map on the Wind Farm Design page.
+        map in Step 5.
       </p>
     </div>
   );

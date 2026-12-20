@@ -15,11 +15,11 @@ const NW = 120;
 const NH = 46;
 const NODES: Node[] = [
   { id: "loc", label: "Location", sub: "map pin", x: 8, y: 84 },
-  { id: "res", label: "Wind resource", sub: "ERA5 → Weibull", x: 176, y: 22 },
+  { id: "res", label: "Wind resource", sub: "ECMWF → Weibull", x: 176, y: 22 },
   { id: "wt", label: "Turbine", sub: "preset or custom", x: 176, y: 150 },
   { id: "single", label: "Single Turbine", sub: "AEP · CF", x: 352, y: 22 },
   { id: "farm", label: "Wind Farm", sub: "layout + PyWake", x: 352, y: 150 },
-  { id: "3d", label: "3D View", sub: "flow volume", x: 512, y: 150 },
+  { id: "3d", label: "3D wakes", sub: "last farm step", x: 512, y: 150 },
 ];
 const EDGES = [
   { d: "M128,107 C154,107 150,45 174,45", label: "site", lx: 150, ly: 70 },
@@ -34,7 +34,7 @@ export function WindWorkflowDiagram() {
   return (
     <Illustration
       title="Fig. — What feeds what"
-      caption="The wind resource (16 direction sectors, each with its own Weibull fit) and the turbine's power and thrust curves are the only inputs. Single Turbine integrates them for one machine; Wind Farm adds the layout and a wake model; 3D View renders the same wake field as a volume."
+      caption="The wind resource (16 direction sectors, each with its own Weibull fit) and the turbine's power and thrust curves are the only inputs. Single Turbine integrates them for one machine; Wind Farm adds the layout and a wake model; its last step draws the same wake field in 3D."
     >
       <svg viewBox="0 0 640 220" style={figureMin(640)} className="block h-auto w-full max-sm:min-w-(--figure-min)" role="img" aria-label="WindCatcher workflow diagram">
         <ArrowDefs id="wwf-arrow" />
@@ -134,7 +134,7 @@ export function ShearFigure() {
               <g key={h}>
                 <circle cx={x(h === 10 ? v10 : v100)} cy={y(h)} r={5} fill={C.sun} stroke={C.surface} strokeWidth={2} />
                 <text x={x(h === 10 ? v10 : v100) - 9} y={y(h) + 4} textAnchor="end" fontSize={10.5} fill={C.ink}>
-                  measured @ {h} m
+                  model @ {h} m
                 </text>
               </g>
             ))}
@@ -148,7 +148,7 @@ export function ShearFigure() {
       <Legend
         items={[
           { label: "Extrapolated profile v(h)", color: C.ink },
-          { label: "ERA5 measurement heights", color: C.sun, kind: "dot" },
+          { label: "Weather model heights", color: C.sun, kind: "dot" },
           { label: "Hub-height speed", color: C.blue, kind: "dot" },
           { label: "Rotor swept height", color: C.blue, kind: "area" },
         ]}

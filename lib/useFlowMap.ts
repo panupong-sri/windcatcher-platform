@@ -3,8 +3,7 @@ import { getFlowMap, ApiClientError } from "./apiClient";
 import type { Location, TurbineSelection, LayoutPoint, FlowMapResponse } from "./types";
 
 /** Debounced, cancellation-safe fetch of the wake flow map for a given
- * (ws, wd) — shared by the Farm Design results dashboard and the 3D view's
- * wake-deficit plane, both of which let the user drag ws/wd sliders. */
+ * (ws, wd), for the wind sliders in the farm results. */
 export function useFlowMap(params: {
   location: Location | null;
   years: number;

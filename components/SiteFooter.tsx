@@ -51,7 +51,7 @@ export function SiteFooter({ dark = false }: { dark?: boolean }) {
             <Out href="https://open-meteo.com/">Weather data by Open-Meteo.com</Out>
             {" ("}
             <Out href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Out>
-            {"), from the Copernicus ERA5 reanalysis, extrapolated here to hub height"}
+            {"), from ECMWF's IFS weather model, extrapolated here to hub height. Day and night charts: Copernicus ERA5"}
           </>
           <>
             <Title>Turbine data</Title>

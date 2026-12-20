@@ -402,7 +402,7 @@ export function Wake3DFigure() {
           <Stat label="Wake width (±2σ)" value={fmt(4 * (0.0324555 * sec + 0.2 * Math.sqrt((0.5 * (1 + Math.sqrt(1 - ct))) / Math.sqrt(1 - ct))), 1)} unit=" D" />
         </>
       }
-      caption="Left: a vertical slice along the wake centreline (side view, wind from the left, with the sheared inflow profile). Right: the crosswind section plane at the chosen distance — the 'section planes' of the 3D View are exactly these slices. Colour is wake deficit with the 3D View's WAKE_RAMP (dark = strongest deficit). The raymarcher builds the volumetric haze by stepping each screen ray through a 3D grid of these values and accumulating opacity where the deficit is large."
+      caption="Left: a vertical slice along the wake centreline (side view, wind from the left, with the sheared inflow profile). Right: the crosswind section plane at the chosen distance — the 'section planes' of the 3D wake view are exactly these slices. Colour is wake deficit with that view's WAKE_RAMP (dark = strongest deficit). The raymarcher builds the volumetric haze by stepping each screen ray through a 3D grid of these values and accumulating opacity where the deficit is large."
     >
       <svg viewBox={`0 0 ${W} ${top + sideH + 80}`} style={figureMin(W)} className="block h-auto w-full max-sm:min-w-(--figure-min)" role="img" aria-label="Side and cross-section slices through a turbine wake">
         <ArrowDefs id="w3-arrow" color={C.ink} />

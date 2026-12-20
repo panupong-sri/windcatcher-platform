@@ -7,13 +7,14 @@ produce in a year, then design a wind farm and see how much energy the wakes cos
 
 ## What it does
 
-| Tab | Purpose |
+| Page | Purpose |
 |---|---|
+| **Atlas** (home) | Where wind is strong and cheap in the world and in Thailand, why a little more wind makes much more energy, and how a farm's layout changes its wake loss |
 | **Single Turbine** | Wind rose and Weibull fit for any site, a turbine catalog or your own power curve, yearly energy and capacity factor |
-| **Wind Farm Design** | Up to 60 turbines on a grid or placed by hand, four wake models, energy and wake loss per turbine, interactive wake map |
-| **3D View** | The same wakes as a 3D volume around the farm, with flow streaks and section planes |
-| **Atlas** | Why a little more wind makes much more energy, and how a farm's angle, spacing and shape change its wake loss |
+| **Wind Farm Design** | Up to 60 turbines on a grid or placed by hand, four wake models, energy and wake loss per turbine, interactive wake map, and the same wakes as a 3D volume with flow streaks and section planes |
 | **Wiki** | The physics behind each number, with interactive figures |
+
+Single Turbine and Wind Farm Design are laid out as numbered steps. The site and turbine carry over between them.
 
 ![3D wake view](docs/wake-3d.png)
 
@@ -21,7 +22,7 @@ produce in a year, then design a wind farm and see how much energy the wakes cos
 
 ```
 Browser (Next.js, TypeScript)            API (Flask, PyWake)
-  site map, forms, charts        ──────▶   /resource     ERA5 wind from Open-Meteo, Weibull fit
+  site map, forms, charts        ──────▶   /resource     ECMWF IFS wind from Open-Meteo, Weibull fit
   farm layout editor                       /turbines     catalog and custom power curves
   3D wake rendering (three.js)             /simulate     yearly energy with wake losses
   saved turbines (localStorage)            /flow-map     wind speed at one height
@@ -93,7 +94,7 @@ the wind roses, and tells visitors when the limit is reached.
 
 ## Accuracy
 
-- Wind comes from the ERA5 reanalysis for 2021–2023. It is a model on a coarse grid, so hills, coasts and forests
+- Wind comes from ECMWF's IFS weather model (9 km grid) for 2021–2023, not from measurements, so hills, coasts and forests
   near the site are not resolved. Use it to compare sites, not to finance a project.
 - Speeds at 10 m and 100 m are extrapolated to hub height with a power law.
 - Turbulence intensity is an assumption (10% unless you change it), not data for the site.
@@ -103,7 +104,7 @@ the wind roses, and tells visitors when the limit is reached.
 ## Credits and terms
 
 [Weather data by Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
-from the Copernicus ERA5 reanalysis and extrapolated to hub height. Simulation and example turbines by
+from ECMWF's IFS weather model and extrapolated to hub height. The Atlas's day and night charts use Copernicus ERA5. Simulation and example turbines by
 [PyWake](https://topfarm.pages.windenergy.dtu.dk/PyWake/), DTU Wind. Licences of the software and typefaces are in
 `public/licenses.txt`.
 

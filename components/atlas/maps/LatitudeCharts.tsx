@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { css, DELIVERED, glow, GLOW_GRADIENT, INK } from "@/lib/atlas/color";
 import type { Costs } from "@/lib/atlas/lcoe";
-import { latitudeInsight } from "@/lib/atlas/mapInsights";
+import { latitudeInsight, latitudeShare } from "@/lib/atlas/mapInsights";
 import { LAYERS, position, rowMeans, rowMonths, type Layer, type World } from "@/lib/atlas/maps";
 import { hoverEnd } from "@/lib/pointer";
 import { path } from "@/components/wiki/figures/kit";
@@ -70,7 +70,7 @@ export function LatitudeMonths({ grid, costs }: { grid: World; costs: Costs }) {
   const months = useMemo(() => rowMonths(grid, costs), [grid, costs]);
   const rows = months[0].length;
   const north = grid.south + rows * grid.step;
-  const insight = useMemo(() => latitudeInsight(Array.from({ length: rows }, (_, r) => grid.south + (r + 0.5) * grid.step), months), [grid, months, rows]);
+  const insight = useMemo(() => latitudeInsight(Array.from({ length: rows }, (_, r) => grid.south + (r + 0.5) * grid.step), months, latitudeShare(grid)), [grid, months, rows]);
 
   useEffect(() => {
     const ctx = canvas.current?.getContext("2d");

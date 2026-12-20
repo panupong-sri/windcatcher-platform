@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   // The Atlas is the only dark, full-width page.
-  const atlas = usePathname() === "/atlas";
+  const atlas = usePathname() === "/";
   return (
     <div className={cn("flex min-h-screen flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]", atlas && "bg-night-950 text-haze-100")}>
       <ApiWarmup />

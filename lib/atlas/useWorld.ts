@@ -2,9 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import type { FeatureCollection, MultiLineString } from "geojson";
 import { feature, mesh } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
+import type { Daily } from "./daily";
 import type { Finance, World } from "./maps";
 import { withMonths, type Farms, type ThailandFile } from "./thailand";
+import type { SizeFile } from "./sizes";
 import { json } from "./useFarm";
+import { unpackHours, type HoursFile } from "./windYear";
 
 export type Outline = { land: FeatureCollection; borders: MultiLineString };
 
@@ -32,6 +35,12 @@ export const loadWorld = once(async () => {
   return { data, finance: money, outline: outline((shapes.default ?? shapes) as unknown as Topology) };
 });
 export type LoadedWorld = Awaited<ReturnType<typeof loadWorld>>;
+
+export const loadDaily = once(() => json<Daily>("daily.json"));
+
+export const loadHours = once(async () => unpackHours(await json<HoursFile>("hours.json")));
+
+export const loadSizes = once(() => json<SizeFile>("sizes.json"));
 
 export const loadThailand = once(async () => {
   const [file, money, farms, shapes] = await Promise.all([

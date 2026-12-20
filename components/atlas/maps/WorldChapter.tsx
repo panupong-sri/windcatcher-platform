@@ -7,11 +7,14 @@ import { worldInsight } from "@/lib/atlas/mapInsights";
 import { areas, countryMeans, countryValue, latitude, LAYERS, layerValues, longitude, ownerFactors, position, type Country, type View } from "@/lib/atlas/maps";
 import { useMapStore } from "@/lib/atlas/store";
 import { loadWorld, useNearby, type LoadedWorld } from "@/lib/atlas/useWorld";
-import { ChapterIntro, Panel, useWidth } from "../ui";
+import { worldEnding } from "@/lib/atlas/endings";
+import { ChapterEnd, ChapterIntro, Panel, Step, useWidth } from "../ui";
 import { CellCard, coordinates } from "./CellCard";
 import { CostPanel, LayerControls } from "./controls";
 import { CountryRank } from "./CountryRank";
+import { CountryScatter } from "./CountryScatter";
 import { DataTable } from "./DataTable";
+import { DayNight } from "./DayNight";
 import { HistogramKey } from "./HistogramKey";
 import { LatitudeMonths, LatitudeProfile } from "./LatitudeCharts";
 import { MapCanvas } from "./MapCanvas";
@@ -26,7 +29,9 @@ export function WorldChapter() {
     <section ref={ref} aria-labelledby="world" className="mx-auto min-h-[720px] max-w-[1480px] border-t border-night-700 px-4 py-12 sm:px-6">
       <ChapterIntro id="world" title="Where in the world is wind cheap?">
         Wind changes over short distances, so an average hides the good places. Compare typical land with the windiest 10% of each map cell,
-        where wind farms usually go. Then see what it does to the cost of each kWh.
+        where wind farms usually go. Capacity factor is how much of its full power a turbine averages over a year. LCOE is what each kWh costs
+        over the plant&apos;s life. The V80 is an ordinary 2 MW turbine. The low-wind turbine has a much bigger rotor for its power, so it does
+        better in weak wind.
       </ChapterIntro>
       {loaded ? (
         <World {...loaded} />
@@ -87,6 +92,8 @@ function World({ data, finance, outline }: LoadedWorld) {
     value: (c: Country) => countryValue(c, l, { ...view, ...v }, extra(c)),
     show: (c: Country) => LAYERS[l].format(countryValue(c, l, { ...view, ...v }, extra(c))),
   });
+  // Pointing at the map also finds the country in the charts.
+  const active = cell !== null ? owner[cell] : country;
   const pin = pinned === null ? null : projection([longitude(data, pinned), latitude(data, pinned)])!;
 
   return (
@@ -94,6 +101,9 @@ function World({ data, finance, outline }: LoadedWorld) {
       <div className="mt-6">
         <LayerControls />
       </div>
+      <Step n={1} title="Where does it blow?">
+        Compare places on the map. The curve beside it shows the average at each latitude.
+      </Step>
       <div className="mt-4">
         <Panel title={layer === "season" ? name : `${name}, ${LAND[land]}`} hint={`${about} Hover or tap for values and click for details.`} insight={insight}>
           <div ref={box} className="min-w-0">
@@ -143,13 +153,23 @@ function World({ data, finance, outline }: LoadedWorld) {
           <CellCard world={data} cell={pinned} name={data.countries[owner[pinned]].name} size="110 km high" extra={countries[owner[pinned]].extra} onClose={() => setPinned(null)} />
         </div>
       )}
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <CountryRank countries={countries} layer={layer} view={view} financed={financed && layer === "lcoe"} hovered={country} onHover={setCountry} />
-        <div className="grid min-w-0 gap-4">
-          <CostPanel />
-          <LatitudeMonths grid={data} costs={costs} />
-        </div>
+      <Step n={2} title="Does windy mean cheap?">
+        Not always. A country&apos;s loans can cost more than its wind saves.
+      </Step>
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <CountryRank countries={countries} layer={layer} view={view} financed={financed && layer === "lcoe"} hovered={active} onHover={setCountry} />
+        <CountryScatter countries={countries} view={view} hovered={active} onHover={setCountry} />
       </div>
+      <div id="costs" className="mt-4 scroll-mt-[calc(var(--bars,7rem)+1rem)]">
+        <CostPanel />
+      </div>
+      <Step n={3} title="When does it blow?">
+        The season depends a lot on latitude, the time of day on the place.
+      </Step>
+      <div className="mt-4">
+        <LatitudeMonths grid={data} costs={costs} />
+      </div>
+      <DayNight />
       <DataTable
         summary={`Show every country as a table (${LAND[land]})`}
         rows={countries}
@@ -166,8 +186,9 @@ function World({ data, finance, outline }: LoadedWorld) {
       />
       <p className="mt-4 max-w-3xl text-xs leading-relaxed text-haze-400">
         This compares regions. It is not a site estimate: it ignores grid, roads, cities, protected land and whether a place can be built on at
-        all. Wind at sea comes in a later chapter.
+        all. It covers land only, not wind at sea.
       </p>
+      <ChapterEnd next="thailand" title="Where is Thailand windy?">{worldEnding(countries, costs)}</ChapterEnd>
     </>
   );
 }

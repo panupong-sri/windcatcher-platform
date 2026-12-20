@@ -266,7 +266,7 @@ export function SceneControls({
           <span />
         )}
         <p className="pointer-events-none hidden text-right font-mono text-[10px] text-ink-600/80 sm:block">
-          <span className="pointer-coarse:hidden">Drag to orbit · right-drag to pan · scroll to zoom · click a turbine</span>
+          <span className="pointer-coarse:hidden">Drag to orbit · right-drag to pan · click, then scroll to zoom · click a turbine</span>
           <span className="hidden pointer-coarse:inline">Swipe sideways to turn · pinch to zoom · tap a turbine</span>
         </p>
       </div>

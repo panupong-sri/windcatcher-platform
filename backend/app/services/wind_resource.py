@@ -1,7 +1,11 @@
 """Wind resource fetch + climatology, backed by the Open-Meteo historical
-archive (ERA5 reanalysis): a free, no-key, point-queryable source of hourly
+archive: a free, no-key, point-queryable source of hourly
 weather data. Free use is non-commercial and limited per IP address, and a
 request for several years counts as many calls, so raw data is cached.
+
+No model is named in the request, so Open-Meteo picks one. For 2021 to 2023 that
+is ECMWF's IFS at 9 km (checked 2026-12-19: identical to models=ecmwf_ifs). IFS
+starts in 2017, so earlier years would come from ERA5: change the labels too.
 """
 import functools
 
@@ -17,7 +21,7 @@ N_SECTORS = 16
 SECTOR_WIDTH = 360 / N_SECTORS
 TIMESERIES_DAYS = 30
 
-# ERA5 has a ~5 day latency; anchor to a fixed recent complete year so
+# Anchor to a fixed recent complete year so
 # results are deterministic and cacheable.
 DEFAULT_END_YEAR = 2023
 

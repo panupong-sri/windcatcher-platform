@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { ArrowDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function Panel({
@@ -38,10 +39,41 @@ export function Panel({
 export function ChapterIntro({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
     <div className="max-w-2xl">
-      <h2 id={id} className="scroll-mt-28 text-2xl font-semibold text-haze-100 sm:text-3xl">
+      <h2 id={id} className="scroll-mt-[calc(var(--bars,7rem)+1.5rem)] text-2xl font-semibold text-haze-100 sm:text-3xl">
         {title}
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-haze-300">{children}</p>
+    </div>
+  );
+}
+
+/** One numbered question inside a chapter. */
+export function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-12 flex gap-3">
+      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center border border-wind-500 font-mono text-sm text-haze-100">
+        {n}
+      </span>
+      <div>
+        <h3 className="text-lg font-semibold leading-8 text-haze-100">{title}</h3>
+        <p className="text-sm leading-relaxed text-haze-300">{children}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Closing line of a chapter: what it found, and the question it leads to. */
+export function ChapterEnd({ next, title, children }: { next: string; title: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-10 flex flex-wrap items-center justify-between gap-x-10 gap-y-4 border-l-2 border-wind-500 py-1 pl-5">
+      <p className="max-w-3xl text-base leading-relaxed text-haze-100">{children}</p>
+      <a
+        href={`#${next}`}
+        className="inline-flex items-center gap-2 border border-night-600 px-4 py-2.5 text-sm text-haze-100 transition-colors hover:bg-night-800 focus-visible:outline-2 focus-visible:outline-wind-300"
+      >
+        {title}
+        <ArrowDown aria-hidden className="size-4 text-wind-300" />
+      </a>
     </div>
   );
 }

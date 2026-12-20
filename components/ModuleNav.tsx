@@ -6,16 +6,15 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const PANELS = [
-  { href: "/", label: "Single Turbine" },
+  { href: "/", label: "Atlas" },
+  { href: "/turbine", label: "Single Turbine" },
   { href: "/farm", label: "Wind Farm Design" },
-  { href: "/3d", label: "3D View" },
-  { href: "/atlas", label: "Atlas" },
   { href: "/wiki", label: "Wiki" },
 ];
 
 export function ModuleNav() {
   const pathname = usePathname();
-  const dark = pathname === "/atlas";
+  const dark = pathname === "/";
 
   const row = useRef<HTMLElement>(null);
 

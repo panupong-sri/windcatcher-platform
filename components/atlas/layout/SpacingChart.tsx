@@ -17,7 +17,7 @@ export function SpacingChart({
 }) {
   const [ref, width] = useWidth();
   // As tall as the panel beside it on wide screens.
-  const H = width > 520 ? 430 : 280;
+  const H = width > 520 ? 500 : 280;
   const ticks = lossAxis(Math.max(...rows.map((r) => r.worst)));
   const top = ticks[ticks.length - 1];
   const step = (width - M.left - M.right) / (rows.length - 1);

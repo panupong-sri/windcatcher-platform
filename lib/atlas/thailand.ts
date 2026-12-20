@@ -58,7 +58,7 @@ export function withMonths(file: ThailandFile): Thailand {
 /** Provinces in the form the country charts use. */
 export function provinceMeans(provinces: Province[], extra: number): Country[] {
   return provinces.map((p, index) => ({
-    index, iso: p.name, name: p.name, cells: Infinity, extra, cf: p.cf, season: seasonality(p.months),
+    index, iso: p.name, name: p.name, cells: Infinity, area: p.km2, extra, cf: p.cf, season: seasonality(p.months),
     ws: { typical: p.ws, top: p.wsTop },
   }));
 }

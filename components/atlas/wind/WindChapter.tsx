@@ -6,10 +6,12 @@ import { pct } from "@/lib/atlas/layoutInsights";
 import { useLabStore } from "@/lib/atlas/store";
 import { atHeight, capacityFactor, energyMwh, HIGHEST_HUB, lowestHub, ratedKw, specificPower, year, type TurbineFile, type Wind } from "@/lib/atlas/wind";
 import { heightInsight, hoursInsight, rotorInsight, speedInsight } from "@/lib/atlas/windInsights";
-import { ChapterIntro, Choice, Field, Panel, Slider } from "../ui";
+import { labEnding } from "@/lib/atlas/endings";
+import { ChapterEnd, ChapterIntro, Choice, Field, Panel, Slider, Step } from "../ui";
 import { EnergyStack } from "./EnergyStack";
 import { HeightChart } from "./HeightChart";
 import { SpeedChart } from "./SpeedChart";
+import { WindCalendar } from "./WindCalendar";
 
 export const SPEED = { min: 3, max: 12 };
 
@@ -24,7 +26,7 @@ const siteWind = (r: Rose): Wind => ({
 
 export function WindChapter({ file, roses }: { file: TurbineFile; roses: Rose[] }) {
   const { ws, turbines } = file;
-  const { wind, turbine: id, hub, setWind, setTurbine, setHub } = useLabStore();
+  const { wind, turbine: id, hub, setWind, setTurbine, setHub, setSite } = useLabStore();
   const turbine = turbines.find((t) => t.id === id) ?? turbines[0];
   const places = roses.filter((r) => r.at100).map((r) => ({ id: r.id, name: r.name, wind: siteWind(r) }));
   // Sliders can land on a site's values too, so match on the wind itself.
@@ -46,13 +48,13 @@ export function WindChapter({ file, roses }: { file: TurbineFile; roses: Rose[] 
 
   return (
     <div className="mx-auto max-w-[1480px] border-t border-night-700 px-4 py-12 sm:px-6">
-      <ChapterIntro id="wind-lab" title="Wind lab">
-        One turbine, one year. Change the wind or the machine and see why a little more wind can make much more energy.
+      <ChapterIntro id="wind-lab" title="What can one turbine make?">
+        This is the Wind lab: one turbine, one year. It starts with the wind on the map at Huai Bong, Thailand&apos;s biggest group of wind farms. Change the wind or the machine and see why a little more wind can make much more energy.
       </ChapterIntro>
 
       <div className="mt-6 flex flex-wrap items-end gap-x-6 gap-y-4">
         <Field label="Start from a place">
-          <Choice label="Place" value={place} onChange={(v) => setWind(places.find((p) => p.id === v)!.wind)} options={places.map((p) => ({ value: p.id, label: p.name }))} />
+          <Choice label="Place" value={place} onChange={(v) => setSite(v, places.find((p) => p.id === v)!.wind)} options={places.map((p) => ({ value: p.id, label: p.name }))} />
         </Field>
         <Field label="Turbine">
           <Choice label="Turbine" value={turbine.id} onChange={(v) => setTurbine(turbines.find((t) => t.id === v)!)} options={turbines.map((t) => ({ value: t.id, label: t.name }))} />
@@ -74,12 +76,15 @@ export function WindChapter({ file, roses }: { file: TurbineFile; roses: Rose[] 
         ))}
       </dl>
 
-      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Step n={1} title="Why does a little more wind matter so much?">
+        Energy rises much faster than wind speed. A bigger rotor or a taller tower helps too.
+      </Step>
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Panel
           title="Hours × power = energy"
           hint="How often each wind speed blows, what the turbine makes at that speed, and the energy that results."
           insight={hoursInsight(slices)}
-          className="lg:row-span-2"
+          className="xl:row-span-2"
         >
           <EnergyStack slices={slices} windier={windier} mean={mean} />
         </Panel>
@@ -105,6 +110,11 @@ export function WindChapter({ file, roses }: { file: TurbineFile; roses: Rose[] 
           <HeightChart ws={ws} turbine={turbine} wind={wind} hub={hub} onHub={setHub} />
         </Panel>
       </div>
+      <Step n={2} title="When does the energy come?">
+        The same year, spread over months, hours and days.
+      </Step>
+      <WindCalendar ws={ws} turbine={turbine} />
+      <ChapterEnd next="layout" title="How much do turbines take from each other?">{labEnding(cf, mwh / 1000)}</ChapterEnd>
     </div>
   );
 }

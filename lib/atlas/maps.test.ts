@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { costFactor, DEFAULT_COSTS, IRENA_2024 } from "./lcoe";
-import { quantile, rankInsight, ranking, share, worldInsight } from "./mapInsights";
+import { latitudeInsight, latitudeShare, quantile, rankInsight, ranking, scatterInsight, share, worldInsight } from "./mapInsights";
 import {
   areas, countryMeans, countryValue, delivered, histogram, LAYERS, layerValues, lcoeAt, ownerFactors, position, rowMeans, rowMonths, SEASON_CAP, seasonality, valueAt,
   type Finance, type Layer, type View, type World,
@@ -73,6 +73,12 @@ describe("map values", () => {
 });
 
 describe("statistics", () => {
+  it("split wind into latitude and the rest", () => {
+    const wind = (ws: number[]) => latitudeShare({ ...tiny, cells: { ...tiny.cells, row: [0, 0, 1, 1], col: [0, 1, 0, 1], ws } });
+    expect(wind([4, 4, 8, 8])).toBeCloseTo(1);
+    expect(wind([4, 8, 4, 8])).toBeCloseTo(0);
+  });
+
   it("weigh by area", () => {
     expect(share([1, 5, NaN], [1, 3, 9], (v) => v > 2)).toBeCloseTo(0.75);
     expect(quantile([3, 1, 2], [1, 1, 8], 0.5)).toBe(2);
@@ -99,9 +105,37 @@ describe("the built map", () => {
           }
   });
 
+  it("shows latitude explaining about half of the wind", () => {
+    expect(latitudeShare(world)).toBeGreaterThan(0.4);
+    expect(latitudeShare(world)).toBeLessThan(0.55);
+    const months = rowMonths(world, DEFAULT_COSTS);
+    expect(latitudeInsight(months[0].map((_, r) => world.south + r + 0.5), months, latitudeShare(world))).not.toMatch(/NaN|undefined/);
+  });
+
   it("ranks windy countries above calm ones", () => {
     const order = ranking(countries, "ws", view, false).map((r) => r.country.iso);
     expect(order.indexOf("DNK")).toBeLessThan(order.indexOf("THA"));
     expect(order.indexOf("NZL")).toBeLessThan(order.indexOf("COD"));
+  });
+
+  it("shows what financing adds to windy countries", () => {
+    const v: View = { land: "top", turbine: "LOWWIND", costs: DEFAULT_COSTS };
+    const of = (iso: string) => countries.find((c) => c.iso === iso)!;
+    const [thai, sudan] = [of("THA"), of("SDN")];
+    // Worked out separately from the data files.
+    expect(countryValue(thai, "cf", v, 0)).toBeCloseTo(19, -0.5);
+    expect(countryValue(thai, "lcoe", v, thai.extra)).toBeCloseTo(7.3, 1);
+    expect(countryValue(sudan, "lcoe", v, sudan.extra)).toBeCloseTo(7.8, 1);
+    expect(countryValue(sudan, "lcoe", v, 0)).toBeCloseTo(2.9, 1);
+    // With equal financing every country lies on one line.
+    for (const c of countries) expect(countryValue(c, "lcoe", v, 0)).toBeCloseTo(lcoeAt(costFactor(DEFAULT_COSTS), countryValue(c, "cf", v, 0)), 9);
+    expect(scatterInsight(countries, v)).toMatch(/Sudan|Thailand/);
+    for (const land of ["typical", "top"] as const)
+      for (const turbine of ["V80", "LOWWIND"] as const)
+        for (const rate of [1, 5, 12]) {
+          const text = scatterInsight(countries, { land, turbine, costs: { ...DEFAULT_COSTS, rate } });
+          expect(text.length).toBeGreaterThan(60);
+          expect(text).not.toMatch(/NaN|undefined|Infinity/);
+        }
   });
 });

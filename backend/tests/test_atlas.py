@@ -1,6 +1,7 @@
 """The Atlas data against PyWake itself, through the code the page runs."""
 import base64
 import json
+import math
 import subprocess
 from pathlib import Path
 
@@ -247,3 +248,101 @@ def test_farm_comparison_matches_its_sources():
     assert lam == pytest.approx([gwh * 1e5 / (24 * 8760) for gwh in (45.11, 67.72, 71.14)], abs=2.5)
     assert [v for _, v in by_name['Chaiyaphum']['real']['years']] == pytest.approx([gwh * 1e5 / (80.96 * 8760) for gwh in (120, 130)], abs=0.1)
     assert len(farms['turbines']) > 500 and 'OpenStreetMap' in farms['source']
+
+
+# --- Day and night ----------------------------------------------------------
+
+def test_daily_pattern_uses_solar_time_and_the_power_curve():
+    import pandas as pd
+    index = pd.date_range('2021-01-01', '2021-12-31 23:00', freq='h')
+    # Wind only at 12:00 UTC, which is 19:00 at 105 degrees east.
+    wind = pd.DataFrame({10: 2.0, 100: np.where(index.hour == 12, 10.0, 0.0)}, index=index)
+    out = atlas.daily_pattern(wind, 105, np.array(atlas.turbine_entry('V80')['powerKw']))
+    energy = np.array(out['energy'])
+    assert energy.shape == (12, 24)
+    assert np.all(energy[:, 19] == 2400) and energy.sum() == 12 * 2400
+    assert out['ws100'][19] == 10 and out['ws10'] == [2.0] * 24
+
+
+def test_daily_file_is_up_to_date():
+    daily = json.loads((ROOT / 'public/atlas/daily.json').read_text())
+    assert daily['powerKw'] == atlas.turbine_entry('V80')['powerKw'], 'run scripts/build_atlas.py daily'
+    assert daily['years'] == list(atlas.DAILY_YEARS)
+    assert [p['id'] for p in daily['places']] == list(atlas.DAILY_SITES)
+    for p in daily['places']:
+        assert np.shape(p['energy']) == (12, 24) and len(p['ws10']) == len(p['ws100']) == 24
+        days = [31, 28.2, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        assert np.average(np.mean(p['energy'], axis=1), weights=days) == pytest.approx(100, abs=0.5)
+        assert np.mean(p['ws100']) > np.mean(p['ws10'])
+
+
+def test_hours_match_the_wind_lab():
+    hours = json.loads((ROOT / 'public/atlas/hours.json').read_text())
+    assert hours['years'] == [2021, 2022, 2023]
+    for p in hours['places']:
+        speeds = np.frombuffer(base64.b64decode(p['speeds']), np.uint8) * hours['step']
+        assert len(speeds) == 3 * 8760
+        lab = ROSES[p['id']]['at100']
+        assert speeds.mean() == pytest.approx(ROSES[p['id']].get('model', lab['mean']), abs=0.05)
+        assert p['k'] == pytest.approx(lab['k'], abs=0.02)
+
+
+def test_huai_bong_has_the_wind_of_the_map():
+    rose = ROSES['huaibong']
+    farm = next(f for f in json.loads((ROOT / 'public/atlas/farms.json').read_text())['farms'] if f['name'] == 'Huai Bong')
+    assert rose['at100']['mean'] == farm['ws'] > rose['model']
+    mean = sum(s['freqPct'] * s['weibullA'] * math.gamma(1 + 1 / s['weibullK']) for s in rose['sectors']) / sum(s['freqPct'] for s in rose['sectors'])
+    assert mean * (100 / rose['height']) ** rose['at100']['shear'] == pytest.approx(farm['ws'], rel=0.02)
+    # Applying it again changes nothing.
+    assert atlas.map_level([rose]) == [rose]
+
+
+# --- One big or many small --------------------------------------------------
+
+@pytest.mark.parametrize('place, mw, density, tower, model', [
+    ('huaibong', 40, 10, 'own', 'NOJ'), ('huaibong', 10, 5, 'same', 'Bastankhah'), ('hornsrev', 40, 3, 'same', 'GCL'),
+])
+def test_size_comparison_matches_direct_pywake_run(place, mw, density, tower, model):
+    """The page averages wakes over directions first; here the farm is turned
+    and each turn run with the place's whole wind rose."""
+    script = f"""
+      import {{ readFileSync }} from 'node:fs';
+      import {{ register }} from 'node:module';
+      // Lets Node find './wind' without its ending, as the page's bundler does.
+      const hook = "export const resolve = (s, c, next) => next(s.startsWith('./') && !s.endsWith('.ts') ? s + '.ts' : s, c);";
+      register('data:text/javascript,' + encodeURIComponent(hook));
+      const {{ compare }} = await import(process.cwd() + '/lib/atlas/sizes.ts');
+      const read = (n) => JSON.parse(readFileSync('public/atlas/' + n, 'utf8'));
+      const rose = read('roses.json').find((r) => r.id === '{place}');
+      console.log(JSON.stringify(compare(read('sizes.json'), read('turbines.json'), rose, {{ mw: {mw}, density: {density}, tower: '{tower}', model: '{model}' }})));
+    """
+    out = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', script],
+                         cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    rose = ROSES[place]
+    for row in json.loads(out.stdout):
+        wt = wind_turbines.build_preset_turbine(row['id'])
+        hub = float(wt.hub_height()) if tower == 'own' else 120
+        up = (hub / rose['height']) ** rose['at100']['shear']
+        site = pywake_calc.build_site({'sectors': [{**s, 'weibullA': s['weibullA'] * up} for s in rose['sectors']]}, ti=atlas.TI)
+        wf = pywake_calc.build_wf_model(model, site, wt)
+        x, y = (np.array(row['points']) * 1000 * (mw / density) ** 0.5).T
+        gross = net = 0
+        for turn in range(0, 360, 10):
+            a = np.deg2rad(turn)
+            sim = wf(x * np.cos(a) + y * np.sin(a), y * np.cos(a) - x * np.sin(a), wd=np.arange(0, 360, 2), ws=atlas.WS)
+            gross += float(sim.aep(with_wake_loss=False).sum())
+            net += float(sim.aep().sum())
+        assert row['loss'] == pytest.approx(100 * (1 - net / gross), abs=0.3)
+        scale = mw * 1e6 / (len(x) * float(wt.power(atlas.WS.astype(float)).max()))
+        assert row['gross'] == pytest.approx(gross / 36 * scale, rel=0.01)
+        assert len(x) > 1 or row['loss'] == 0
+
+
+def test_size_file_is_up_to_date():
+    sizes = json.loads((ROOT / 'public/atlas/sizes.json').read_text())
+    for f in sizes['farms']:
+        assert f['points'] == np.round(atlas.spread(atlas.SIZE_FARMS[f['mw']][f['turbine']]), 4).tolist()
+        assert f['loss']['NOJ'][1] == pytest.approx(atlas.size_loss('NOJ', f['turbine'], f['mw'], sizes['densities'][1]), abs=1e-3)
+        rated = float(wind_turbines.build_preset_turbine(f['turbine']).power(atlas.WS.astype(float)).max()) / 1e6
+        assert len(f['points']) * rated == pytest.approx(f['mw'], rel=0.025)

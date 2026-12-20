@@ -135,8 +135,8 @@ const SOURCES: Source[] = [
   {
     name: "EGAT engineers in T&D World (2023)",
     href: "https://www.tdworld.com/renewables/article/21263029/thailand-harnesses-wind-energy-potential",
-    used: "Reported output of Lam Takhong.",
-    changed: "Turned into capacity factor.",
+    used: "Reported capacity factor of Lam Takhong.",
+    changed: "None. The article's GWh would give 34% for 2020, not its 31%.",
     terms: "Single figures quoted",
   },
   {
@@ -161,10 +161,24 @@ const SOURCES: Source[] = [
     terms: "Free to use and share. Not for legal use or navigation",
   },
   {
+    name: "Royal Thai Survey Department, published by UN OCHA",
+    href: "https://data.humdata.org/dataset/cod-ab-tha",
+    used: "Borders and names of Thailand's provinces.",
+    changed: "Simplified for drawing. Areas are counted with the full borders.",
+    terms: <Out href="https://creativecommons.org/licenses/by/3.0/igo/">CC BY 3.0 IGO</Out>,
+  },
+  {
+    name: "EnergyNumbers.info, with data from the Danish Energy Agency",
+    href: "https://energynumbers.info/capacity-factors-at-danish-offshore-wind-farms",
+    used: "Real output of the Horns Rev 1 wind farm up to 2018.",
+    changed: "None.",
+    terms: "Single figures quoted",
+  },
+  {
     name: "Natural Earth",
     href: "https://www.naturalearthdata.com/",
-    used: "Land, lakes, glaciers, and country and province outlines.",
-    changed: "Several Thai province names corrected.",
+    used: "Land, lakes, glaciers and country outlines.",
+    changed: "Drawn onto the map grids.",
     terms: <Out href="https://www.naturalearthdata.com/about/terms-of-use/">Public domain</Out>,
   },
   {
@@ -294,7 +308,8 @@ const GROUPS: { title: string; rows: Row[] }[] = [
 ];
 
 const LIMITS = [
-  "The maps compare regions. The wind model is least reliable in steep mountains.",
+  "The maps compare regions. The wind model is least reliable in steep mountains, where a few peaks get impossible averages of up to 25 m/s.",
+  "With the capacity factor of IRENA's average land farm, our method gives 3.8¢ per kWh, against the 3.4¢ it reports.",
   "Months come from a grid of about 50 km, so mountain valleys and coasts may follow a different calendar.",
   "The ECMWF weather model averages over roughly 9 km, so it smooths out ridges. At Huai Bong it gives 5.2 m/s, against 6.3 m/s in the Global Wind Atlas. The Atlas page uses the higher value, because real Thai wind farms make far more than the lower one allows. The simulator pages use the weather model as it is, so they show less energy there.",
   "The day and night charts use ERA5, which averages over roughly 25 km and gives weaker wind at Huai Bong than the Wind lab. They miss local winds such as sea breezes and valley winds. ERA5 also jumps at 10:00 and 22:00 UTC, where its separate 12-hour runs meet.",

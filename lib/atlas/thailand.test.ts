@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_COSTS } from "./lcoe";
 import { latitude, LAYERS, longitude, type Layer, type View } from "./maps";
-import { hillshade, slice, unpackZoom, windyLand, withMonths, zoomLat, zoomLon, zoomRow, zoomSteps, type Farms, type Region, type ThailandFile, type ZoomInfo } from "./thailand";
+import { hillshade, slice, speedAt, unpackZoom, windyLand, withMonths, zoomLat, zoomLon, zoomRow, zoomSteps, type Farms, type Region, type ThailandFile, type ZoomInfo } from "./thailand";
 import { costCaution, misses, nationOutput, realityInsight, regionInsight, sliceInsight, thailandInsight } from "./thailandInsights";
 
 const ROOT = join(__dirname, "../../public/atlas");
@@ -43,12 +43,12 @@ describe("a small region by hand", () => {
   });
 
   it("cuts a slice, with gaps outside Thailand", () => {
-    expect(slice(z, 1)).toEqual([{ height: 10, speed: 5 }, { height: 10, speed: null }]);
+    expect(slice(z, 1)).toEqual([{ height: 10, speed: expect.closeTo(5.025, 6) }, { height: 10, speed: null }]);
     expect(zoomRow(z, zoomLat(z, 1))).toBe(1);
   });
 
   it("gives values for the stored steps", () => {
-    expect(zoomSteps(z, "ws", DEFAULT_COSTS, 1)[120]).toBeCloseTo(6, 5);
+    expect(zoomSteps(z, "ws", DEFAULT_COSTS, 1)[120]).toBeCloseTo(6.025, 5);
     expect(zoomSteps(z, "cf", DEFAULT_COSTS, 1)[100]).toBeCloseTo(30 * 0.85, 4);
     expect([...hillshade(z)].every((v) => v >= 0.5 && v <= 1.35)).toBe(true);
   });
@@ -67,7 +67,7 @@ describe("the built maps", () => {
         if (row < 0 || col < 0 || row + points > z.size || col + points > z.size) return;
         let [sum, n] = [0, 0];
         for (let r = row; r < row + points; r++)
-          for (let c = col; c < col + points; c++) if (z.province[r * z.size + c]) [sum, n] = [sum + z.speed[r * z.size + c] * z.speedStep, n + 1];
+          for (let c = col; c < col + points; c++) if (z.province[r * z.size + c]) [sum, n] = [sum + speedAt(z.speed[r * z.size + c], z.speedStep), n + 1];
         expect(Math.abs(sum / n - data.cells.ws[i])).toBeLessThan(0.08);
         checked++;
       });

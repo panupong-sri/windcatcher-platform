@@ -7,7 +7,7 @@ import type { Costs } from "@/lib/atlas/lcoe";
 import { brightness, delivered, LAYERS, lcoeAt, position } from "@/lib/atlas/maps";
 import { useLabStore, useMapStore } from "@/lib/atlas/store";
 import {
-  hillshade, loadZoom, slice, THAI_RANGE, windyLand, zoomLat, zoomLayer, zoomLon, zoomRow, zoomSteps,
+  hillshade, loadZoom, slice, speedAt, THAI_RANGE, windyLand, zoomLat, zoomLayer, zoomLon, zoomRow, zoomSteps,
   type Farms, type Region, type Thailand, type Zoom, type ZoomLayer,
 } from "@/lib/atlas/thailand";
 import { regionInsight, sliceInsight } from "@/lib/atlas/thailandInsights";
@@ -108,7 +108,7 @@ function Loaded({ region, data, farms, outline, factor, costs, caution, zoom }: 
     return at((e.clientY - r.top) / r.height) * size + at((e.clientX - r.left) / r.width);
   }
   const details = (i: number) => {
-    const speed = zoom.speed[i] * zoom.speedStep;
+    const speed = speedAt(zoom.speed[i], zoom.speedStep);
     const net = (t: "V80" | "LOWWIND") => delivered(zoom.cf[t][i] * zoom.cfStep, costs);
     return { speed, net, cost: lcoeAt(factor, net(turbine)), height: zoom.height[i], owner: province[i] ? data.provinces[province[i] - 1] : null };
   };

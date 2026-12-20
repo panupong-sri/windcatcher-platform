@@ -40,8 +40,8 @@ export function CountryRank({
 
   return (
     <Panel
-      title={`Best countries: ${name === "LCOE" ? name : name.toLowerCase()}`}
-      hint={`Average of each country with at least ${LARGE} map cells${ends ? ". The ring is typical land and the dot the windiest 10% of each cell; the chosen one sets the order" : ""}. Hover or tap to find it on the map.`}
+      title={`Best countries and territories: ${name === "LCOE" ? name : name.toLowerCase()}`}
+      hint={`Average of each one with at least ${LARGE} map cells${ends ? ". The ring is typical land and the dot the windiest 10% of each cell; the chosen one sets the order" : ""}. Hover or tap to find it on the map.`}
       insight={rankInsight(countries, layer, view, financed)}
     >
       <div ref={ref}>

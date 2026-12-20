@@ -50,7 +50,7 @@ export function CountryScatter({ countries, view, hovered, onHover }: {
   return (
     <Panel
       title="Windy but expensive?"
-      hint="Each dot is a country, sized by land area. Further right is windier and lower is cheaper. Costs include each country's own financing. Hover or tap to find it on the map."
+      hint="Each dot is a country or territory, sized by land area. Further right is windier and lower is cheaper. Costs include each country's own financing. Hover or tap to find it on the map."
       insight={scatterInsight(countries, view)}
     >
       <div ref={ref}>
@@ -129,7 +129,7 @@ export function CountryScatter({ countries, view, hovered, onHover }: {
       </div>
       <p className="mt-1 text-xs leading-relaxed text-haze-400">
         Dashed line: LCOE with the same financing everywhere. The other lines add 5 and 10 points to the discount rate. Build cost is the same for every
-        country here, though in reality it differs. Thailand is amber.
+        country here, though in reality it differs. Places without a financing estimate are left out. Thailand is amber.
         {off > 0 && ` ${off} ${off === 1 ? "country costs" : "countries cost"} more than ${CENTS[1]}¢ and ${off === 1 ? "sits" : "sit"} at the top edge.`}
       </p>
     </Panel>

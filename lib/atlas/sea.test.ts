@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { costFactor, DEFAULT_COSTS } from "./lcoe";
 import { lcoeAt } from "./maps";
-import { bestShallow, depthInsight, matchingCapex, nearestProvince, SEA_2024, SEA_CAPEX, seaEnding, seaInsight, shallow, spots, spotsInsight, unpackSea, windBins } from "./sea";
+import { bestShallow, depthInsight, hornsRevCheck, matchingCapex, nearestProvince, SEA_2024, SEA_CAPEX, seaEnding, seaInsight, shallow, spots, spotsInsight, unpackSea, windBins } from "./sea";
 import { withMonths } from "./thailand";
 
 const read = (n: string) => JSON.parse(readFileSync(`public/atlas/${n}`, "utf8"));
@@ -56,4 +56,13 @@ it("writes whole sentences", () => {
     expect(t).toMatch(/\.$/);
     expect(t).not.toMatch(/NaN|undefined|Infinity|-\d/);
   }
+});
+
+it("sets the model beside the real farm at Horns Rev", () => {
+  const { real, cf } = sea.places.hornsrev;
+  // A shorter tower makes less, and the model stays within 8 points of what the farm did.
+  expect(real!.model).toBeLessThan(cf.V80);
+  expect(Math.abs(real!.model * 0.85 - real!.cf)).toBeLessThan(8);
+  expect(hornsRevCheck(sea, DEFAULT_COSTS)).toMatch(/averaged 41% .* gives 47%, so the model is optimistic/);
+  expect(hornsRevCheck(sea, { ...DEFAULT_COSTS, losses: 25 })).toMatch(/about the same/);
 });

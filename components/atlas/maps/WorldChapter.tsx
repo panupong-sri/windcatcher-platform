@@ -29,7 +29,7 @@ export function WorldChapter() {
     <section ref={ref} aria-labelledby="world" className="mx-auto min-h-[720px] max-w-[1480px] border-t border-night-700 px-4 py-12 sm:px-6">
       <ChapterIntro id="world" title="Where in the world is wind cheap?">
         Wind changes over short distances, so an average hides the good places. Compare typical land with the windiest 10% of each map cell,
-        where wind farms usually go. Capacity factor is how much of its full power a turbine averages over a year. LCOE is what each kWh costs
+        the kind of place wind farms look for. Capacity factor is how much of its full power a turbine averages over a year. LCOE is what each kWh costs
         over the plant&apos;s life. The V80 is an ordinary 2 MW turbine. The low-wind turbine has a much bigger rotor for its power, so it does
         better in weak wind.
       </ChapterIntro>

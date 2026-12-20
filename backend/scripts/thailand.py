@@ -2,12 +2,18 @@
 at 250 m, and a comparison with real wind farms.
 
 Same sources as world.py, read the same way (about 0.2 GB, nothing kept on
-disk), plus turbine positions from OpenStreetMap.
+disk), plus turbine positions from OpenStreetMap and the official province
+borders: Royal Thai Survey Department, published by OCHA (CC BY-IGO). Simpler
+borders cut across ridges and give windy land to the wrong province.
 """
 import collections
 import datetime
 import gzip
+import io
+import json
+import subprocess
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -15,6 +21,7 @@ import requests
 from PIL import Image, ImageDraw
 
 import world
+from check_size import RemoteFile
 from world import TURBINES, Window, capacity, capacity_table, cell_months, equivalent_scale, mean_speed, rings, shapes
 
 WEST, EAST, SOUTH, NORTH = 97, 106, 5, 21
@@ -39,9 +46,8 @@ REGIONS = {
 # Steps of the zoom files: one byte each, except height with two.
 SPEED_STEP, CF_STEP = 0.05, 0.3
 
-# Natural Earth's local names are wrong for Bangkok, Bueng Kan and Chaiyaphum.
 THAI = {
-    'Amnat Charoen': 'อำนาจเจริญ', 'Ang Thong': 'อ่างทอง', 'Bangkok Metropolis': 'กรุงเทพมหานคร', 'Bueng Kan': 'บึงกาฬ',
+    'Amnat Charoen': 'อำนาจเจริญ', 'Ang Thong': 'อ่างทอง', 'Bangkok': 'กรุงเทพมหานคร', 'Bueng Kan': 'บึงกาฬ',
     'Buri Ram': 'บุรีรัมย์', 'Chachoengsao': 'ฉะเชิงเทรา', 'Chai Nat': 'ชัยนาท', 'Chaiyaphum': 'ชัยภูมิ',
     'Chanthaburi': 'จันทบุรี', 'Chiang Mai': 'เชียงใหม่', 'Chiang Rai': 'เชียงราย', 'Chon Buri': 'ชลบุรี',
     'Chumphon': 'ชุมพร', 'Kalasin': 'กาฬสินธุ์', 'Kamphaeng Phet': 'กำแพงเพชร', 'Kanchanaburi': 'กาญจนบุรี',
@@ -61,27 +67,72 @@ THAI = {
     'Uttaradit': 'อุตรดิตถ์', 'Yala': 'ยะลา', 'Yasothon': 'ยโสธร',
 }
 
+REGION = {name: region for region, names in {
+    'Northeastern':
+        'Amnat Charoen, Bueng Kan, Buri Ram, Chaiyaphum, Kalasin, Khon Kaen, Loei, Maha Sarakham, Mukdahan, Nakhon '
+        'Phanom, Nakhon Ratchasima, Nong Bua Lam Phu, Nong Khai, Roi Et, Sakon Nakhon, Si Sa Ket, Surin, Ubon '
+        'Ratchathani, Udon Thani, Yasothon',
+    'Central':
+        'Ang Thong, Bangkok, Chai Nat, Kamphaeng Phet, Lop Buri, Nakhon Pathom, Nakhon Sawan, Nonthaburi, Pathum Thani, '
+        'Phetchabun, Phichit, Phitsanulok, Phra Nakhon Si Ayutthaya, Samut Prakan, Samut Sakhon, Samut Songkhram, '
+        'Saraburi, Sing Buri, Sukhothai, Suphan Buri, Uthai Thani',
+    'Eastern':
+        'Chachoengsao, Chanthaburi, Chon Buri, Nakhon Nayok, Prachin Buri, Rayong, Sa Kaeo, Trat',
+    'Northern':
+        'Chiang Mai, Chiang Rai, Lampang, Lamphun, Mae Hong Son, Nan, Phayao, Phrae, Uttaradit',
+    'Southern':
+        'Chumphon, Krabi, Nakhon Si Thammarat, Narathiwat, Pattani, Phangnga, Phatthalung, Phuket, Ranong, Satun, '
+        'Songkhla, Surat Thani, Trang, Yala',
+    'Western':
+        'Kanchanaburi, Phetchaburi, Prachuap Khiri Khan, Ratchaburi, Tak',
+}.items() for name in names.split(', ')}
+
+BORDERS = ('https://data.humdata.org/dataset/d24bdc45-eb4c-4e3d-8b16-44db02667c27/resource/'
+           'e31869f3-bc0a-4635-b70a-6f93ef12cbce/download/tha_admin_boundaries.geojson.zip')
+
+
 def provinces():
-    found = [f for f in shapes('ne_10m_admin_1_states_provinces') if f['properties']['admin'] == 'Thailand']
+    """Official borders by name: reads one file of the archive, about 24 MB."""
+    r = requests.get(BORDERS, headers={'Range': 'bytes=0-0'}, timeout=60)
+    r.raise_for_status()
+    archive = RemoteFile(r.url, int(r.headers['Content-Range'].split('/')[1]))
+    with zipfile.ZipFile(io.BufferedReader(archive, 1 << 23)) as z:
+        found = json.load(z.open('tha_admin1.geojson'))['features']
+    for f in found:
+        p = f['properties']
+        f['properties'] = {'name': p['adm1_name'], 'thai': p['adm1_name1'], 'km2': p['area_sqkm']}
     found.sort(key=lambda f: f['properties']['name'])
-    assert len(found) == 77, len(found)
+    assert {f['properties']['name']: f['properties']['thai'] for f in found} == THAI
     return found
+
+
+def outline():
+    """Simplified borders for drawing: the text of thailand-map.json. Needs npx."""
+    shapes = {'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'properties': {}, 'geometry': f['geometry']} for f in provinces()]}
+    run = subprocess.run(
+        ['npx', '--yes', 'mapshaper@0.8.24', '-i', '-', 'name=provinces', '-clean', '-simplify', 'interval=350', 'keep-shapes',
+         '-filter-islands', 'min-area=1km2', '-o', '-', 'format=topojson', 'quantization=20000'],
+        input=json.dumps(shapes), capture_output=True, text=True, check=True)
+    return json.loads(run.stdout)
 
 
 def province_mask(found):
     """1 + province number for every map point, 0 elsewhere and on lakes."""
-    image = Image.new('L', ((EAST - WEST) * FINE, (NORTH - SOUTH) * FINE), 0)
+    # Drawn three times finer and read at the middle of each point: drawing
+    # covers every square an edge touches, which would widen small provinces.
+    fine = 3 * FINE
+    image = Image.new('L', ((EAST - WEST) * fine, (NORTH - SOUTH) * fine), 0)
     draw = ImageDraw.Draw(image)
 
     def paint(geometry, value):
         for ring, hole in rings(geometry):
-            draw.polygon([((x - WEST) * FINE, (NORTH - y) * FINE) for x, y in ring], fill=0 if hole else value)
+            draw.polygon([((x - WEST) * fine, (NORTH - y) * fine) for x, y in ring], fill=0 if hole else value)
     for i, f in enumerate(found):
         paint(f['geometry'], i + 1)
     for lake in shapes('ne_10m_lakes'):
         if lake['geometry']:
             paint(lake['geometry'], 0)
-    return np.array(image)
+    return np.array(image)[1::3, 1::3].copy()
 
 
 def regions_mask():
@@ -142,10 +193,12 @@ def zoom(key, mask, speed, cf, layers):
 
     def steps(values, step):
         return np.where(here, np.clip(np.round(np.nan_to_num(values[cut]) / step), 0, 255), 0)
+    # Wind is rounded down, so land counted as 6 m/s or more really is.
+    wind = np.where(here, np.clip(np.floor(np.nan_to_num(speed[cut]) / SPEED_STEP + 1e-4), 0, 255), 0)
     # 0 is the sea; land starts at 1.
     height = np.round(np.nan_to_num(layers['height'][cut], nan=0)).clip(0, 65000)
     steep = (np.nan_to_num(layers['rugged'][cut]) > world.RUGGED) & here
-    return pack([steps(speed, SPEED_STEP), *(steps(cf[t], CF_STEP) for t in TURBINES),
+    return pack([wind, *(steps(cf[t], CF_STEP) for t in TURBINES),
                  height // 256, height % 256, mask[cut], steep])
 
 
@@ -202,9 +255,9 @@ def build(curves):
         where = np.nonzero(mask == i + 1)
         info = f['properties']
         mean = np.average([blocks[c['row'] // BLOCK, c['col'] // BLOCK] for c in cells if c['owner'] == i] or
-                          [months(where, info['latitude'], info['longitude'])], axis=0)
-        table.append({'name': info['name'].removesuffix(' Metropolis'), 'thai': THAI[info['name']], 'region': info['region'],
-                      'km2': round(float(area[where].sum())), 'windy': windy(where), 'height': int(np.median(np.nan_to_num(layers['height'][where])[windiest(speed[where])])),
+                          [months(where, NORTH - where[0].mean() / FINE, WEST + where[1].mean() / FINE)], axis=0)
+        table.append({'name': info['name'], 'thai': info['thai'], 'region': REGION[info['name']],
+                      'km2': round(float(area[where].sum())), 'official': round(info['km2']), 'windy': windy(where), 'height': int(np.median(np.nan_to_num(layers['height'][where])[windiest(speed[where])])),
                       'months': [int(round(v)) for v in mean], **rounded(summarise(where, speed, cf))})
     everywhere = np.nonzero(ok)
 
@@ -271,7 +324,7 @@ def farms(curve):
     for wait in (0, 10, 30, 60):  # often busy for a moment
         time.sleep(wait)
         r = requests.post(OVERPASS, data={'data': QUERY}, timeout=180, headers={'User-Agent': 'wind-atlas-build/1.0'})
-        if r.ok:
+        if r.ok and r.headers.get('Content-Type', '').startswith('application/json'):
             break
     r.raise_for_status()
     turbines = []
@@ -280,12 +333,14 @@ def farms(curve):
         size = tags.get('rotor:diameter'), tags.get('height:hub')
         spec = (float(size[0]), float(size[1]), number(tags.get('generator:output:electricity'))) if all(size) else None
         place = next((i for i, (_, lat, lon, reach, _) in enumerate(PLACES) if abs(at['lat'] - lat) < reach and abs(at['lon'] - lon) < reach), None)
-        turbines.append({'lat': at['lat'], 'lon': at['lon'], 'place': place, 'spec': spec if spec and spec[2] else None})
-    # The map also holds two 1.25 MW machines at Lam Takhong from 2009, with
-    # no size given; the 12 newer ones are the farm in the article.
+        turbines.append({'lat': at['lat'], 'lon': at['lon'], 'place': place, 'kw': number(tags.get('generator:output:electricity')),
+                         'spec': spec if spec and spec[2] else None})
+    # Leaves out two older 1.25 MW machines at Lam Takhong: the 12 of 2 MW are
+    # the farm in the article.
     for t in turbines:
-        if t['spec'] is None and t['place'] is not None:
-            t['spec'] = PLACES[t['place']][4]
+        published = PLACES[t['place']][4] if t['place'] is not None else None
+        if t['spec'] is None and published and t['kw'] == published[2]:
+            t['spec'] = published
     layers = {**{n: Window(*LAYERS[n]) for n in ('a', 'k', 'density')}, 'a150': Window(*A_150M)}
     squares = collections.defaultdict(list)
     for t in turbines:

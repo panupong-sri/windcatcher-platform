@@ -32,6 +32,11 @@ NEAR = 10
 SPEED_STEP, CF_STEP = 0.05, 0.3
 ETOPO = 'https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_60s.csvp'
 HORNS_REV = (55.5, 7.9)
+# The real farm there has V80s on 70 m towers. Lifetime capacity factor to the
+# end of 2018, 16.2 years: Danish Energy Agency data, worked out by
+# energynumbers.info/capacity-factors-at-danish-offshore-wind-farms.
+REAL = {'hub': 70, 'cf': 41.2, 'years': [2002, 2018]}
+A_50M = (55364069, 0)
 
 
 def depths(south, west, north, east):
@@ -100,6 +105,18 @@ def place(points, tables, pool):
     return {'ws': round(float(mean[0]), 2), 'cf': {t: round(float(v), 1) for t, v in zip(tables, mean[1:])}}
 
 
+def real_farm(table, pool):
+    """The V80 at Horns Rev on the real farm's towers, before losses, beside its real output."""
+    la, lo = HORNS_REV
+    square = (int(la // 1), int(lo // 1))
+    s = wind({**DETAIL, 'a50': A_50M}, {square}, 400, pool)[square]
+    at = int((la // 1 + 1 - la) * 400), int((lo % 1) * 400)
+    a, a50, k, d = (float(s[n][at]) for n in ('a', 'a50', 'k', 'density'))
+    hub = a50 * (a / a50) ** (np.log(REAL['hub'] / 50) / np.log(2))
+    cf = 100 * capacity(table, np.array([equivalent_scale(hub, d)]), np.array([k]))[0]
+    return {**REAL, 'model': round(float(cf), 1)}
+
+
 def packed(values):
     return base64.b64encode(np.asarray(values).astype(np.uint8).tobytes()).decode('ascii')
 
@@ -136,6 +153,7 @@ def build(curves, turbines):
         print(f'{len(cells)} cells, {lost} without data')
         here = [(la, lo) for la, lo in turbines if abs(la - 15.25) < 0.22 and abs(lo - 101.47) < 0.22]
         ridge, horns = place(here, tables, pool), place([HORNS_REV], tables, pool)
+        horns['real'] = real_farm(tables['V80'], pool)
     la, lo = HORNS_REV
     around = depths(la - 0.05, lo - 0.05, la + 0.05, lo + 0.05)
     horns['depth'] = round(float(-around.mean()))

@@ -12,6 +12,8 @@ export type Province = Means & {
   thai: string;
   region: string;
   km2: number;
+  /** Area in the official border file, km². */
+  official: number;
   windy: Windy;
   /** Median height of the windiest 10%, m. */
   height: number;
@@ -70,6 +72,7 @@ export type Zoom = {
   region: Region;
   size: number;
   span: number;
+  /** Wind at 100 m in steps, rounded down. Read it with speedAt. */
   speed: Uint8Array;
   cf: Record<MapTurbine, Uint8Array>;
   /** Metres. 0 is the sea. */
@@ -104,12 +107,15 @@ export async function loadZoom(region: Region, info: ZoomInfo): Promise<Zoom> {
   return unpackZoom(new Uint8Array(await plain.arrayBuffer()), region, info);
 }
 
+/** Wind of one stored step, m/s: its middle. */
+export const speedAt = (b: number, step: number) => (b + 0.5) * step;
+
 export type ZoomLayer = Exclude<Layer, "season">;
 
 /** A layer's value for each of the 256 stored steps, so drawing is a lookup. */
 export function zoomSteps(zoom: Zoom, layer: ZoomLayer, costs: Costs, factor: number): Float32Array {
   return Float32Array.from({ length: 256 }, (_, b) => {
-    if (layer === "ws") return b * zoom.speedStep;
+    if (layer === "ws") return speedAt(b, zoom.speedStep);
     const net = delivered(b * zoom.cfStep, costs);
     return layer === "cf" ? net : lcoeAt(factor, net);
   });
@@ -144,7 +150,7 @@ export type SlicePoint = { height: number; speed: number | null };
 /** Height and wind from west to east along one row. Wind is null outside Thailand. */
 export function slice(z: Zoom, row: number): SlicePoint[] {
   const at = row * z.size;
-  return Array.from({ length: z.size }, (_, c) => ({ height: z.height[at + c], speed: z.province[at + c] ? z.speed[at + c] * z.speedStep : null }));
+  return Array.from({ length: z.size }, (_, c) => ({ height: z.height[at + c], speed: z.province[at + c] ? speedAt(z.speed[at + c], z.speedStep) : null }));
 }
 
 /** Light from the north-west, about 1 on flat ground. */

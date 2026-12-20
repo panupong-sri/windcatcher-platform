@@ -69,7 +69,7 @@ covers non-commercial sites and pauses at its monthly limit. Without a key, visi
 **Atlas data:** the files in `public/atlas/` are built by `backend/scripts/build_atlas.py`. Run it with `layouts` and
 `sizes` after changing a wake model, and `wiki` and `turbines` too after changing a turbine (a test fails until you do), or with `roses` to fetch the wind roses again.
 `world` rebuilds the world map: it reads about 3 GB over the internet for an hour or so, keeps none of it, and writes about 1 MB.
-`thailand` rebuilds the Thailand maps (about 0.1 GB read, 3.5 MB written) and `farms` the comparison with real wind farms.
+`thailand` rebuilds the Thailand maps and province borders (about 0.2 GB read, 3.5 MB written; needs `npx` to simplify the borders) and `farms` the comparison with real wind farms.
 Rerun `world` and `thailand` after changing the V80 or low-wind turbine. All three need `pip install -r requirements-dev.txt`.
 
 **Vercel size:** the API's packages must stay under 500 MB unpacked. After changing `requirements.txt`, run
@@ -139,7 +139,9 @@ Atlas maps: information obtained from the [Global Wind Atlas version 4.0](https:
 operated by the Technical University of Denmark (DTU), released in partnership with the World Bank Group, using data
 provided by Vortex and funding from ESMAP. Months from [NASA POWER](https://power.larc.nasa.gov/), costs from
 [IRENA](https://www.irena.org/Publications/2025/Jun/Renewable-Power-Generation-Costs-in-2024), country risk premiums from
-[Aswath Damodaran](https://pages.stern.nyu.edu/~adamodar/), borders from [Natural Earth](https://www.naturalearthdata.com/).
+[Aswath Damodaran](https://pages.stern.nyu.edu/~adamodar/), country borders from
+[Natural Earth](https://www.naturalearthdata.com/), and Thai province borders from the Royal Thai Survey Department, published by
+[UN OCHA](https://data.humdata.org/dataset/cod-ab-tha) ([CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/), simplified).
 Wind farm positions in `public/atlas/farms.json`: [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 

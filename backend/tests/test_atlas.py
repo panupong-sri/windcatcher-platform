@@ -223,6 +223,35 @@ def test_provinces_add_up_to_the_country(thai):
     assert mean == pytest.approx(country['ws'], abs=0.02)
 
 
+def test_provinces_have_their_official_size(thai):
+    # Simplified borders once gave Amnat Charoen a quarter too much land, and the wrong provinces the windy ridges.
+    for p in thai['provinces']:
+        # Large reservoirs are left out, 2 to 4% of Kanchanaburi and Uttaradit.
+        assert 0.96 * p['official'] - 20 < p['km2'] < 1.02 * p['official'] + 20, p['name']
+        assert p['windy']['7'] <= p['windy']['6'] <= p['km2']
+
+
+def test_zoom_regions_count_the_same_windy_land(thai):
+    import gzip
+    zoom, n = thai['zoom'], thai['zoom']['size']
+    total = 0
+    by_province = np.zeros(78)
+    for region in zoom['regions']:
+        steps = np.frombuffer(gzip.decompress((ROOT / f"public/atlas/zoom/{region['id']}.bin").read_bytes()), np.uint8).reshape(7, n, n)
+        planes = np.cumsum(steps, axis=2, dtype=np.uint8)
+        lat = np.radians(region['south'] + zoom['span'] * (1 - (np.arange(n) + 0.5) / n))
+        area = np.broadcast_to((110.57 * 111.32 * (zoom['span'] / n) ** 2 * np.cos(lat))[:, None], (n, n))
+        windy = planes[0] * zoom['speedStep'] >= 6 - 1e-6
+        by_province += np.bincount(planes[5].ravel(), (area * windy).ravel(), 78)
+    for i, p in enumerate(thai['provinces']):
+        # Regions don't overlap, so no province can hold more windy land in them than in all.
+        assert by_province[i + 1] <= p['windy']['6'] + 0.2, p['name']
+        total += by_province[i + 1]
+    amnat = next(i for i, p in enumerate(thai['provinces']) if p['name'] == 'Amnat Charoen')
+    assert by_province[amnat + 1] == pytest.approx(thai['provinces'][amnat]['windy']['6'], abs=0.2)  # lies wholly inside one
+    assert 0 < total < thai['country']['windy']['6']
+
+
 def test_thailand_agrees_with_the_world_map(thai, world):
     home = [c['iso'] for c in world['countries']].index('THA')
     mine = np.array(world['cells']['owner']) == home
@@ -247,6 +276,8 @@ def test_farm_comparison_matches_its_sources():
     # The article gives 21.92, 32.83 and 31.43% itself; its GWh give the same within a point.
     assert lam == pytest.approx([gwh * 1e5 / (24 * 8760) for gwh in (45.11, 67.72, 71.14)], abs=2.5)
     assert [v for _, v in by_name['Chaiyaphum']['real']['years']] == pytest.approx([gwh * 1e5 / (80.96 * 8760) for gwh in (120, 130)], abs=0.1)
+    # The two old 1.25 MW machines are not part of the farm in the article.
+    assert (by_name['Lam Takhong']['turbines'], by_name['Lam Takhong']['known']) == (14, 12)
     assert len(farms['turbines']) > 500 and 'OpenStreetMap' in farms['source']
 
 

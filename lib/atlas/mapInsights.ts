@@ -102,7 +102,7 @@ export function rankInsight(countries: Country[], layer: Layer, view: View, fina
   if (at < 0 || !list.length) return "";
   const { format } = LAYERS[layer];
   const thai = list[at];
-  const text = `Thailand is ${at + 1} of ${list.length} with ${format(thai.value)}. ${list[0].country.name} leads with ${format(list[0].value)}.`;
+  const text = `Thailand is ${at + 1} of ${list.length} countries and territories with ${format(thai.value)}. ${list[0].country.name} leads with ${format(list[0].value)}.`;
   if (layer === "season" || view.land === "top") {
     return layer === "season" ? text : `${text} On typical land Thailand would have ${format(countryValue(thai.country, layer, { ...view, land: "typical" }, financed ? thai.country.extra : 0))}.`;
   }

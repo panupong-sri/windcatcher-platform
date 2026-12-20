@@ -359,6 +359,7 @@ def build_thailand():
     data, files = thailand.build(map_curves(thailand.TURBINES))
     write('thailand.json', {**data, 'probe': world_probe()})
     (OUT / 'zoom').mkdir(exist_ok=True)
+    write('thailand-map.json', thailand.outline())
     for key, content in files.items():
         (OUT / 'zoom' / f'{key}.bin').write_bytes(content)
         print(f'zoom/{key}.bin: {len(content) / 1024:.0f} KB')

@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useMemo, useState } from "react";
-import { seaEnding, bestShallow, depthInsight, nearestProvince, SEA_2024, SEA_CAPEX, seaInsight, spots, spotsInsight, type SeaLayer } from "@/lib/atlas/sea";
+import { seaEnding, bestShallow, depthInsight, hornsRevCheck, nearestProvince, SEA_2024, SEA_CAPEX, seaInsight, spots, spotsInsight, type SeaLayer } from "@/lib/atlas/sea";
 import { useMapStore } from "@/lib/atlas/store";
 import { costCaution } from "@/lib/atlas/thailandInsights";
 import { loadSea, useNearby, type LoadedSea } from "@/lib/atlas/useWorld";
@@ -15,7 +15,7 @@ export function SeaChapter() {
   return (
     <section ref={ref} aria-labelledby="sea" className="mx-auto min-h-[900px] max-w-[1480px] border-t border-night-700 px-4 py-12 sm:px-6">
       <ChapterIntro id="sea" title="Is the sea better?">
-        Nothing slows the wind at sea, and nobody lives there. But building there costs far more. See how the Gulf of Thailand and the Andaman Sea
+        Open water slows the wind less than land does, and nobody lives there. But building there costs far more. See how the Gulf of Thailand and the Andaman Sea
         compare with a ridge on land and with the North Sea.
       </ChapterIntro>
       {loaded ? (
@@ -99,7 +99,10 @@ function Seas({ sea, data, farms, coast }: LoadedSea) {
             <Slider label="Build cost at sea" value={capex} display={`$${capex.toLocaleString("en-US")}/kW`} {...SEA_CAPEX} onChange={setCapex} />
           </div>
           <SpotTable spots={list} />
-          {caution && <p className="mt-5 border-l-2 border-haze-400 pl-3 text-xs leading-relaxed text-haze-300">{caution}</p>}
+          <div className="mt-5 space-y-2 border-l-2 border-haze-400 pl-3 text-xs leading-relaxed text-haze-300">
+            {caution && <p>{caution}</p>}
+            <p>{hornsRevCheck(sea, costs)}</p>
+          </div>
         </Panel>
       </div>
       <p className="mt-4 max-w-3xl text-xs leading-relaxed text-haze-400">

@@ -4,7 +4,9 @@ import { costFactor, type Costs } from "./lcoe";
 import { areas, delivered, latitude, LAYERS, lcoeAt, longitude, type MapTurbine } from "./maps";
 import type { Thailand } from "./thailand";
 
-type Place = { ws: number; cf: Record<MapTurbine, number>; depth?: number };
+/** The V80s that stand at Horns Rev: hub in m, capacity factor in % as reported and as modelled before losses. */
+type RealFarm = { hub: number; cf: number; years: [number, number]; model: number };
+type Place = { ws: number; cf: Record<MapTurbine, number>; depth?: number; real?: RealFarm };
 export type SeaFile = {
   west: number; south: number; step: number;
   /** Farthest from shore, km; deepest for fixed foundations, m; closest a farm may stand, km. */
@@ -124,6 +126,15 @@ export function spotsInsight(list: Spot[], costs: Costs): string {
       ? `A kWh from the best Thai water would cost ${times(gulf.cents / ridge.cents)} as much as one from the ridge: ${cents(gulf.cents)} against ${cents(ridge.cents)}. ${match > 0 ? `To match it, building at sea would have to cost about $${(Math.round(match / 10) * 10).toLocaleString("en-US")} per kW.` : "Upkeep at sea alone costs more than that, so even a free farm couldn't match it."}`
       : `At this price the best Thai water beats the ridge: ${cents(gulf.cents)} against ${cents(ridge.cents)} per kWh.`;
   return `${verdict} At Horns Rev the same turbine makes ${times(north.cf / gulf.cf)} the energy, at ${cents(north.cents)} per kWh.`;
+}
+
+/** The model against the farm that stands at Horns Rev. */
+export function hornsRevCheck(sea: Sea, costs: Costs): string {
+  const { hub, cf, years, model } = sea.places.hornsrev.real!;
+  const net = delivered(model, costs);
+  const gap = net - cf;
+  const verdict = Math.abs(gap) < 1 ? "about the same" : gap > 0 ? "so the model is optimistic at sea too" : "so the model is pessimistic there";
+  return `A real farm of V80s has stood at Horns Rev since ${years[0]}, on ${hub} m towers. It averaged ${cf.toFixed(0)}% of full power up to ${years[1]}. With that tower the model gives ${net.toFixed(0)}%, ${verdict}.`;
 }
 
 export const seaEnding = ([ridge, gulf]: Spot[], turbines: number) =>

@@ -1,4 +1,6 @@
-"""Adds up what Vercel installs for the API, against its 500 MB limit.
+"""Adds up what Vercel installs for the API, against its 5 GB limit.
+
+The limit needs VERCEL_SUPPORT_LARGE_FUNCTIONS=1 in the Vercel project (see README).
 
     .venv/bin/python scripts/check_size.py
 
@@ -16,7 +18,7 @@ from packaging.requirements import Requirement
 from packaging.tags import cpython_tags
 from packaging.utils import canonicalize_name, parse_wheel_filename
 
-LIMIT, WARN = 500, 450
+LIMIT, WARN = 5000, 4500
 # Vercel's default Python on x86-64 Linux.
 TAGS = {t for minor in range(17, 41) for t in cpython_tags((3, 12), platforms=[f'manylinux_2_{minor}_x86_64', 'manylinux2014_x86_64'])}
 

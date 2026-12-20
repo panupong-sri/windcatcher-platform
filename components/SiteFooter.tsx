@@ -36,6 +36,12 @@ export function SiteFooter({ dark = false }: { dark?: boolean }) {
     >
       <div className="mx-auto max-w-[1480px] space-y-3 px-4 py-8 text-sm leading-relaxed sm:px-6">
         <p>
+          <Title>Platform developer</Title>
+          <Out href="https://github.com/panupong-sri">Panupong Srisuthankul</Out>
+          {" — "}
+          <Out href="https://github.com/panupong-sri/windcatcher-platform">Source code on GitHub</Out>
+        </p>
+        <p>
           <Title>Simulation engine</Title>
           <Out href="https://topfarm.pages.windenergy.dtu.dk/PyWake/">PyWake</Out>
           {" — "}
@@ -45,25 +51,17 @@ export function SiteFooter({ dark = false }: { dark?: boolean }) {
           {" DTU Wind, Technical University of Denmark. "}
           <Out href="https://doi.org/10.5281/zenodo.6806136">doi:10.5281/zenodo.6806136</Out>
         </p>
+        <p>
+          <Title>Wind data</Title>
+          <Out href="https://open-meteo.com/">Weather data by Open-Meteo.com</Out>
+          {" ("}
+          <Out href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Out>
+          {"), from ECMWF's IFS weather model, extrapolated here to hub height. Day and night charts: Copernicus ERA5"}
+        </p>
         <Pair>
-          <>
-            <Title>Wind data</Title>
-            <Out href="https://open-meteo.com/">Weather data by Open-Meteo.com</Out>
-            {" ("}
-            <Out href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Out>
-            {"), from ECMWF's IFS weather model, extrapolated here to hub height. Day and night charts: Copernicus ERA5"}
-          </>
           <>
             <Title>Turbine data</Title>
             <Out href="https://topfarm.pages.windenergy.dtu.dk/PyWake/">PyWake example turbines, DTU Wind</Out>
-          </>
-        </Pair>
-        <Pair>
-          <>
-            <Title>Platform developer</Title>
-            <Out href="https://github.com/panupong-sri">Panupong Srisuthankul</Out>
-            {" — "}
-            <Out href="https://github.com/panupong-sri/windcatcher-platform">Source code on GitHub</Out>
           </>
           <a href="/licenses.txt" className={link}>
             Software licences

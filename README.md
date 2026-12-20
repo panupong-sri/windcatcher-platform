@@ -190,7 +190,7 @@ the wind roses, and tells visitors when the limit is reached.
 
 ## Credits and terms
 
-**Platform:** designed and developed by [panupong-sri](https://github.com/panupong-sri). © 2026, [MIT License](LICENSE).
+**Platform:** designed and developed by [Panupong Srisuthankul](https://github.com/panupong-sri). © 2026, [MIT License](LICENSE).
 
 **Simulation engine:** [PyWake](https://topfarm.pages.windenergy.dtu.dk/PyWake/) by DTU Wind, Technical University of Denmark, which also
 provides the example turbines. Cite it as Pedersen, M.M., et al. (2023), *PyWake: An open-source wind farm simulation tool*,

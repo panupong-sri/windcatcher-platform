@@ -61,7 +61,7 @@ export function SiteFooter({ dark = false }: { dark?: boolean }) {
         <Pair>
           <>
             <Title>Platform developer</Title>
-            <Out href="https://github.com/panupong-sri">panupong-sri</Out>
+            <Out href="https://github.com/panupong-sri">Panupong Srisuthankul</Out>
             {" — "}
             <Out href="https://github.com/panupong-sri/windcatcher-platform">Source code on GitHub</Out>
           </>

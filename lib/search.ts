@@ -17,9 +17,11 @@ type SearchState = {
   limiting: Progress | null;
   error: string | null;
   limitError: string | null;
+  /** Turbines are being moved one by one. Each move clears the farm results. */
+  improving: boolean;
 };
 
-export const useSearch = create<SearchState>()(() => ({ entries: null, progress: null, limiting: null, error: null, limitError: null }));
+export const useSearch = create<SearchState>()(() => ({ entries: null, progress: null, limiting: null, error: null, limitError: null, improving: false }));
 
 const set = useSearch.setState;
 let running: AbortController | null = null;

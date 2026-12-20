@@ -20,6 +20,7 @@ import { StepPlaceholder, StepSection } from "@/components/ui/step-section";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { useSearch } from "@/lib/search";
 import { toMetres } from "@/lib/sitePolygon";
 import { useWindCatcherStore, type DesignMode } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,7 @@ export default function WindFarmDesignPage() {
   const { location, years, ti, turbineSelection, turbineDetail, farm, farmResult, selectedFarmTurbineId, setTi, setTurbine, setFarm, setFarmResult, setSelectedFarmTurbineId, designMode, setDesignMode, applied, siteMode, corners, goal } =
     useWindCatcherStore();
 
+  const improving = useSearch((s) => s.improving);
   const atSea = goal.depthM != null;
   const [changingTurbine, setChangingTurbine] = useState(false);
   const [simLoading, setSimLoading] = useState(false);
@@ -199,12 +201,17 @@ export default function WindFarmDesignPage() {
           <Button
             type="button"
             className="w-full font-mono text-sm tracking-wide uppercase"
-            disabled={simLoading}
+            disabled={simLoading || improving}
             onClick={handleSimulate}
           >
             {simLoading ? "Simulating…" : "Simulate farm"}
           </Button>
           {simLoading && <SlowNotice />}
+          {improving && (
+            <p role="status" className="text-sm text-ink-600">
+              {`The layout is still being improved in Step ${first}. Wait until it finishes, or stop it there, then simulate.`}
+            </p>
+          )}
           {simError && (
             <p role="alert" className="text-sm text-negative">
               {simError}
@@ -238,7 +245,7 @@ export default function WindFarmDesignPage() {
             </Link>
           </>
         ) : (
-          <StepPlaceholder>{`Simulate the farm in Step ${first + 1} to see the results.`}</StepPlaceholder>
+          <StepPlaceholder>{improving ? `The layout is still being improved in Step ${first}. Results appear once you simulate the finished layout.` : `Simulate the farm in Step ${first + 1} to see the results.`}</StepPlaceholder>
         )}
       </StepSection>
 

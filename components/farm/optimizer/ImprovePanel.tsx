@@ -7,6 +7,7 @@ import { AnnotatedCard, AnnotationLabel } from "@/components/ui/blueprint";
 import { Button } from "@/components/ui/button";
 import { ApiClientError, checkModels, improveLayout } from "@/lib/apiClient";
 import { outlineProblem } from "@/lib/coordinates";
+import { useSearch } from "@/lib/search";
 import { toMetres } from "@/lib/sitePolygon";
 import { useWindCatcherStore } from "@/lib/store";
 import type { LayoutPoint, ModelCheck, OptimizerCase } from "@/lib/types";
@@ -51,6 +52,10 @@ export function ImprovePanel() {
   // A run belongs to the layout it left behind; an edit by hand ends it.
   const mine = run && run.layout === farm.layout ? run : null;
   const running = mine?.running ?? false;
+  useEffect(() => {
+    useSearch.setState({ improving: running });
+    return () => useSearch.setState({ improving: false });
+  }, [running]);
   const message = (e: unknown) => setError(e instanceof ApiClientError ? e.message : "The calculation failed. Try again.");
 
   async function compare(layout: LayoutPoint[], home: LayoutPoint[] | null) {

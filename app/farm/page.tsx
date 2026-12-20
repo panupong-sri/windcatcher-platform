@@ -1,23 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { SiteSelector } from "@/components/location/SiteSelector";
 import { SlowNotice } from "@/components/SlowNotice";
 import { TurbinePicker } from "@/components/turbine/TurbinePicker";
 import { LayoutDesigner, MAX_TURBINES } from "@/components/farm/LayoutDesigner";
 import { WakeModelSelect } from "@/components/farm/WakeModelSelect";
 import { FarmView3D } from "@/components/farm/FarmView3D";
+import { CompareTurbines, useDesigns } from "@/components/farm/optimizer/CompareTurbines";
+import { CompareLayouts } from "@/components/farm/optimizer/CompareLayouts";
+import { ImprovePanel } from "@/components/farm/optimizer/ImprovePanel";
+import { GoalForm } from "@/components/farm/optimizer/GoalForm";
 import { FarmResultsDashboard } from "@/components/farm/FarmResultsDashboard";
 import { AnnotatedCard } from "@/components/ui/blueprint";
 import { StepPlaceholder, StepSection } from "@/components/ui/step-section";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { useWindCatcherStore } from "@/lib/store";
+import { toMetres } from "@/lib/sitePolygon";
+import { useWindCatcherStore, type DesignMode } from "@/lib/store";
+import { cn } from "@/lib/utils";
 import { simulate, ApiClientError } from "@/lib/apiClient";
 
+const DESIGN_MODES: { key: DesignMode; label: string; text: string }[] = [
+  { key: "find", label: "Find the best design", text: "Give the farm's size in MW. The page compares turbines and layouts." },
+  { key: "hand", label: "Design by hand", text: "Choose the turbine and place the grid yourself." },
+];
+
 export default function WindFarmDesignPage() {
-  const { location, years, ti, turbineSelection, turbineDetail, farm, farmResult, selectedFarmTurbineId, setTi, setTurbine, setFarm, setFarmResult, setSelectedFarmTurbineId } =
+  const { location, years, ti, turbineSelection, turbineDetail, farm, farmResult, selectedFarmTurbineId, setTi, setTurbine, setFarm, setFarmResult, setSelectedFarmTurbineId, designMode, setDesignMode, applied, siteMode, corners } =
     useWindCatcherStore();
 
   const [changingTurbine, setChangingTurbine] = useState(false);
@@ -26,9 +37,9 @@ export default function WindFarmDesignPage() {
 
   async function handleSimulate() {
     if (!location) return setSimError("Choose a location in Step 1 first.");
-    if (!turbineSelection) return setSimError("Choose a turbine in Step 2 first.");
-    if (farm.layout.length === 0) return setSimError("Add at least one turbine to the layout in Step 3 first.");
-    if (farm.layout.length > MAX_TURBINES) return setSimError(`The layout can have up to ${MAX_TURBINES} turbines. Remove some in Step 3.`);
+    if (!turbineSelection) return setSimError(finding ? "Use a design from Step 3 or 4 first." : "Choose a turbine in Step 2 first.");
+    if (farm.layout.length === 0) return setSimError(`Add at least one turbine to the layout in Step ${first} first.`);
+    if (farm.layout.length > MAX_TURBINES) return setSimError(`The layout can have up to ${MAX_TURBINES} turbines. Remove some in Step ${first}.`);
     setSimLoading(true);
     setSimError(null);
     try {
@@ -60,16 +71,40 @@ export default function WindFarmDesignPage() {
     }
   }
 
+  const finding = designMode === "find";
+  const designs = useDesigns();
+  /** Number of the layout step; the optimizer adds two before it. */
+  const first = finding ? 5 : 3;
+  const drawn = siteMode === "polygon" && corners.length >= 3 && location;
+  const boundary = useMemo(() => (drawn ? toMetres(corners, drawn) : undefined), [corners, drawn]);
+  // Drawn on the map: the layout in use, else the one being looked at.
+  const onMap = !finding || applied ? farm.layout : designs?.viewed?.option?.layout;
   const ready = location && turbineSelection && turbineDetail && farmResult;
 
   return (
     <div className="space-y-12">
-      <StepSection n={1} title="Choose the location" hint="Click the map or enter coordinates. Single Turbine uses the same site.">
-        <SiteSelector mapClassName="h-64" />
+      <StepSection n={1} title="Choose the site" hint="Use a single point if the land is open, or a polygon to keep the farm inside your land.">
+        <SiteSelector land mapClassName="h-80" turbines={onMap} />
       </StepSection>
 
-      <StepSection n={2} title="Choose the turbine" hint="Every turbine in the farm is this model. Single Turbine uses the same one.">
-        {turbineDetail && !changingTurbine ? (
+      <StepSection n={2} title={finding ? "Set the goal" : "Choose the turbine"} hint={finding ? "The page looks for the cheapest power on the least land." : "Every turbine in the farm is this model. Single Turbine uses the same one."}>
+        <div role="group" aria-label="How to design the farm" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {DESIGN_MODES.map((m) => (
+            <button
+              key={m.key}
+              type="button"
+              aria-pressed={designMode === m.key}
+              onClick={() => setDesignMode(m.key)}
+              className={cn("border p-3 text-left", designMode === m.key ? "border-wind-500 bg-wind-50" : "border-paper-200 hover:bg-paper-50")}
+            >
+              <span className="block text-sm font-medium text-ink-900">{m.label}</span>
+              <span className="mt-0.5 block text-xs text-ink-600">{m.text}</span>
+            </button>
+          ))}
+        </div>
+        {finding ? (
+          <GoalForm />
+        ) : turbineDetail && !changingTurbine ? (
           <AnnotatedCard accent="wind" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
             <span className="font-medium text-ink-900">{turbineDetail.label}</span>
             <span className="font-mono text-xs text-ink-500">
@@ -97,7 +132,24 @@ export default function WindFarmDesignPage() {
         )}
       </StepSection>
 
-      <StepSection n={3} title="Lay out the farm" hint="Generate a grid, then drag, add or remove turbines by hand.">
+      {finding && (
+        <StepSection n={3} title="Compare the turbines" hint="One design is recommended. Look at any other, then use the one you want.">
+          {designs ? <CompareTurbines /> : <StepPlaceholder>Find the best design in Step 2 to compare turbines.</StepPlaceholder>}
+        </StepSection>
+      )}
+
+      {finding && (
+        <StepSection n={4} title="Compare the layouts" hint="See what spacing, layout type and angle do for the turbine on screen. Click a point to choose another layout.">
+          {designs?.viewed?.option ? <CompareLayouts /> : <StepPlaceholder>Find the best design in Step 2 to compare layouts.</StepPlaceholder>}
+        </StepSection>
+      )}
+
+      <StepSection
+        n={first}
+        title={finding ? "Fine-tune the layout" : "Lay out the farm"}
+        hint={finding ? "Optional. Let the page move turbines one by one, or drag them yourself." : "Generate a grid, then drag, add or remove turbines by hand."}
+      >
+        {turbineDetail && farm.layout.length > 0 && <ImprovePanel />}
         {turbineDetail ? (
           <LayoutDesigner
             layout={farm.layout}
@@ -105,14 +157,17 @@ export default function WindFarmDesignPage() {
             gridParams={farm.gridParams}
             onGridParamsChange={(gridParams) => setFarm({ gridParams })}
             diameterM={turbineDetail.spec.rotorDiameterM}
+            boundary={boundary}
+            location={location}
+            showGrid={!finding}
           />
         ) : (
-          <StepPlaceholder>Choose a turbine in Step 2 first. The spacing depends on its rotor size.</StepPlaceholder>
+          <StepPlaceholder>{finding ? "Use a design from Step 3 or 4 first." : "Choose a turbine in Step 2 first. The spacing depends on its rotor size."}</StepPlaceholder>
         )}
       </StepSection>
 
       <StepSection
-        n={4}
+        n={first + 1}
         title="Simulate the farm"
         hint="Choose how the wakes are calculated, then run a full year of wind. Simulate again after any change above."
       >
@@ -144,7 +199,7 @@ export default function WindFarmDesignPage() {
       </StepSection>
 
       <StepSection
-        n={5}
+        n={first + 2}
         title="Review the results"
         hint="Yearly energy and wake loss for the farm and each turbine. Click a turbine to inspect it."
       >
@@ -162,12 +217,12 @@ export default function WindFarmDesignPage() {
             wakeModel={farm.wakeModel}
           />
         ) : (
-          <StepPlaceholder>Simulate the farm in Step 4 to see the results.</StepPlaceholder>
+          <StepPlaceholder>{`Simulate the farm in Step ${first + 1} to see the results.`}</StepPlaceholder>
         )}
       </StepSection>
 
       <StepSection
-        n={6}
+        n={first + 3}
         title="Explore the wakes in 3D"
         hint="Starts with this site's average wind speed and most common direction. Change them in the wind console."
       >
@@ -183,7 +238,7 @@ export default function WindFarmDesignPage() {
             resource={farmResult.resource}
           />
         ) : (
-          <StepPlaceholder>Simulate the farm in Step 4 to see its wakes in 3D.</StepPlaceholder>
+          <StepPlaceholder>{`Simulate the farm in Step ${first + 1} to see its wakes in 3D.`}</StepPlaceholder>
         )}
       </StepSection>
     </div>

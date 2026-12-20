@@ -1,14 +1,18 @@
 """Checks on everything a visitor can send, before it reaches PyWake."""
 import math
 
+import numpy as np
+
 from flask import request
 
+from app.services.farm_optimizer import MAX_TURBINES, polygon_area
 from app.services.pywake_calc import DEFAULT_WAKE_MODEL, WAKE_MODELS
 from app.services.wind_turbines import PRESETS
 
-MAX_TURBINES = 60
 MAX_OFFSET_M = 100_000
 MAX_TABLE_ROWS = 500
+MAX_CORNERS = 50
+MAX_SITE_M2 = 500e6
 
 
 class BadInput(ValueError):
@@ -52,8 +56,8 @@ def json_body():
     return body
 
 
-def layout(body):
-    points = body.get('layout')
+def layout(body, key='layout'):
+    points = body.get(key)
     if not isinstance(points, list) or not points:
         raise BadInput('The layout must have at least one turbine.')
     if len(points) > MAX_TURBINES:
@@ -125,3 +129,40 @@ def _column(params, key, label, low, high):
     if not isinstance(values, list) or not 2 <= len(values) <= MAX_TABLE_ROWS:
         raise BadInput(f'The power table needs 2 to {MAX_TABLE_ROWS} rows.')
     return [_number(v, f'{label} (row {i})', low, high) for i, v in enumerate(values, 1)]
+
+
+def boundary(body):
+    """The drawn site as an array of corners in metres, or None for open land."""
+    points = body.get('boundary')
+    if points is None:
+        return None
+    if not isinstance(points, list) or not 3 <= len(points) <= MAX_CORNERS or not all(isinstance(p, dict) for p in points):
+        raise BadInput(f'The site needs 3 to {MAX_CORNERS} corners.')
+    corners = np.array([
+        [number(p, axis, f'Corner {i} {axis} position', -MAX_OFFSET_M, MAX_OFFSET_M) for axis in ('x', 'y')]
+        for i, p in enumerate(points, 1)
+    ])
+    if _crosses_itself(corners):
+        raise BadInput('The site outline crosses itself. Enter the corners in order around the edge.')
+    area = polygon_area(corners)
+    if area < 1:
+        raise BadInput("The site corners don't enclose an area.")
+    if area > MAX_SITE_M2:
+        raise BadInput(f'The site is limited to {MAX_SITE_M2 / 1e6:g} km².')
+    return corners
+
+
+def _crosses_itself(corners):
+    def side(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    n = len(corners)
+    edges = [(corners[i], corners[(i + 1) % n]) for i in range(n)]
+    for i in range(n):
+        for j in range(i + 2, n):
+            if i == 0 and j == n - 1:
+                continue  # neighbours share a corner
+            (a, b), (c, d) = edges[i], edges[j]
+            if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
+                return True
+    return False

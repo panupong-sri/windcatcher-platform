@@ -267,3 +267,33 @@
 .scene-touch * {
   touch-action: pan-y !important;
 }
+
+/* Layout editor map */
+.layout-map.leaflet-container {
+  background: #f4f7fb;
+}
+.layout-map-add.leaflet-container {
+  cursor: crosshair;
+}
+.distance-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.92);
+  font: 600 11px/14px var(--font-sans, sans-serif);
+  text-align: center;
+  white-space: nowrap;
+}
+.turbine-handle {
+  touch-action: none;
+}
+.turbine-handle span {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #17202b;
+  font: 600 11px/13px var(--font-sans, sans-serif);
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff;
+}

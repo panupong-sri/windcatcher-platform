@@ -39,9 +39,9 @@ const options: ChartOptions<"bar"> = {
 
 export function AepByWsChart({ data }: { data: { wsMs: number; aepGwh: number }[] }) {
   return (
-    <AnnotatedCard accent="wind">
+    <AnnotatedCard accent="wind" className="flex min-w-0 flex-col">
       <AnnotationLabel className="mb-3 block">AEP vs. wind speed</AnnotationLabel>
-      <div className="h-56">
+      <div className="relative min-h-56 flex-1">
         <Bar
           data={{
             labels: data.map((d) => d.wsMs.toFixed(0)),

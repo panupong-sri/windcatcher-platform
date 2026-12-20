@@ -21,6 +21,11 @@ N_SECTORS = 16
 SECTOR_WIDTH = 360 / N_SECTORS
 TIMESERIES_DAYS = 30
 
+STANDARD_DENSITY = 1.225  # kg/m3, the air that power curves are given for
+R_DRY = 287.05
+GRAVITY = 9.80665
+LAPSE = 0.0065  # K/m
+
 # Anchor to a fixed recent complete year so
 # results are deterministic and cacheable.
 DEFAULT_END_YEAR = 2023
@@ -62,7 +67,8 @@ def _request(lat, lon, start_date, end_date):
     return requests.get(ARCHIVE_URL, params={
         'latitude': lat, 'longitude': lon,
         'start_date': start_date, 'end_date': end_date,
-        'hourly': 'wind_speed_10m,wind_direction_10m,wind_speed_100m,wind_direction_100m',
+        'hourly': 'wind_speed_10m,wind_direction_10m,wind_speed_100m,wind_direction_100m,'
+                  'temperature_2m,surface_pressure',
         'wind_speed_unit': 'ms',
         'timezone': 'UTC',
     }, timeout=30)
@@ -91,10 +97,23 @@ def _weibull_fit(speeds):
     return a, k
 
 
-def get_wind_resource(lat, lon, hub_height_m, years=3, end_year=DEFAULT_END_YEAR):
-    """Fetch `years` of hourly wind data at (lat, lon), extrapolate to
-    hub height, and return a wind-rose/Weibull climatology plus a trailing
-    time-series window for plotting."""
+def _air_density(hourly, hub_height_m):
+    """Mean air density at hub height, kg/m3, from ground temperature and pressure."""
+    try:
+        kelvin = np.array(hourly['temperature_2m'], dtype=float) + 273.15
+        pascal = np.array(hourly['surface_pressure'], dtype=float) * 100
+    except KeyError:
+        return STANDARD_DENSITY
+    hub_kelvin = kelvin - LAPSE * hub_height_m
+    hub_pascal = pascal * np.exp(-GRAVITY * hub_height_m / (R_DRY * (kelvin + hub_kelvin) / 2))
+    rho = hub_pascal / (R_DRY * hub_kelvin)
+    rho = rho[np.isfinite(rho)]
+    return round(float(rho.mean()), 3) if len(rho) else STANDARD_DENSITY
+
+
+def hourly_wind(lat, lon, hub_height_m, years=3, end_year=DEFAULT_END_YEAR):
+    """Every hour at hub height: a table of ws and wd by UTC time, the shear
+    exponents, and the mean air density."""
     start_year = end_year - years + 1
     raw = _fetch_raw(round(lat, 3), round(lon, 3), f'{start_year}-01-01', f'{end_year}-12-31')
 
@@ -113,11 +132,24 @@ def get_wind_resource(lat, lon, hub_height_m, years=3, end_year=DEFAULT_END_YEAR
     df = pd.DataFrame({'ws': ws_hub, 'wd': wd_hub % 360}, index=idx).dropna()
     if df.empty:
         raise WeatherError('There is no wind data for this location. Choose another point.')
+    return df, alpha, _air_density(hourly, hub_height_m)
+
+
+def sector_of(wd):
+    return (np.floor((wd + SECTOR_WIDTH / 2) / SECTOR_WIDTH) % N_SECTORS).astype(int)
+
+
+def get_wind_resource(lat, lon, hub_height_m, years=3, end_year=DEFAULT_END_YEAR):
+    """Fetch `years` of hourly wind data at (lat, lon), extrapolate to
+    hub height, and return a wind-rose/Weibull climatology plus a trailing
+    time-series window for plotting."""
+    start_year = end_year - years + 1
+    df, alpha, air_density = hourly_wind(lat, lon, hub_height_m, years, end_year)
 
     mean_ws = float(df['ws'].mean())
     overall_a, overall_k = _weibull_fit(df['ws'].to_numpy())
 
-    sector_idx = (np.floor((df['wd'].to_numpy() + SECTOR_WIDTH / 2) / SECTOR_WIDTH) % N_SECTORS).astype(int)
+    sector_idx = sector_of(df['wd'].to_numpy())
     n_total = len(df)
     sectors = []
     for s in range(N_SECTORS):
@@ -145,6 +177,7 @@ def get_wind_resource(lat, lon, hub_height_m, years=3, end_year=DEFAULT_END_YEAR
         'weibullA': round(overall_a, 3),
         'weibullK': round(overall_k, 3),
         'shearExponent': round(float(np.mean(alpha)), 3),
+        'airDensity': air_density,
         'sectors': sectors,
         'timeseries': {
             'timeDays': time_days,

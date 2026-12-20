@@ -13,6 +13,15 @@ import type {
   FlowMapResponse,
   FlowVolumeParams,
   FlowVolumeResponse,
+  TurbineSearch,
+  TurbineSearchParams,
+  SpacingParams,
+  SpacingStudy,
+  ImproveParams,
+  ImproveRound,
+  OptimizerCase,
+  ModelCheck,
+  LayoutPoint,
 } from "./types";
 
 /** On Vercel the API shares the site's address, under /api (see vercel.json). */
@@ -52,8 +61,9 @@ function get<T>(path: string, params: Record<string, string | number> = {}): Pro
   return request<T>(query ? `${path}?${query}` : path);
 }
 
-function post<T>(path: string, payload: unknown): Promise<T> {
+function post<T>(path: string, payload: unknown, signal?: AbortSignal): Promise<T> {
   return request<T>(path, {
+    signal,
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -100,6 +110,22 @@ export function getFlowMap(params: FlowMapParams): Promise<FlowMapResponse> {
 
 export function getFlowVolume(params: FlowVolumeParams): Promise<FlowVolumeResponse> {
   return post<FlowVolumeResponse>("/flow-volume", params);
+}
+
+export function searchLayouts(params: TurbineSearchParams, signal?: AbortSignal): Promise<TurbineSearch> {
+  return post<TurbineSearch>("/optimize/turbine", params, signal);
+}
+
+export function studySpacing(params: SpacingParams, signal?: AbortSignal): Promise<SpacingStudy> {
+  return post<SpacingStudy>("/optimize/spacing", params, signal);
+}
+
+export function improveLayout(params: ImproveParams, signal?: AbortSignal): Promise<ImproveRound> {
+  return post<ImproveRound>("/optimize/improve", params, signal);
+}
+
+export function checkModels(params: OptimizerCase & { layout: LayoutPoint[] }, signal?: AbortSignal): Promise<ModelCheck> {
+  return post<ModelCheck>("/optimize/check", params, signal);
 }
 
 export { ApiClientError };

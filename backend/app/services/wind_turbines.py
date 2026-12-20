@@ -6,39 +6,71 @@ turbines, from headline specs or a pasted power table.
 import numpy as np
 
 from py_wake.wind_turbines import WindTurbine
-from py_wake.wind_turbines.power_ct_functions import PowerCtTabular
+from py_wake.wind_turbines.power_ct_functions import AdditionalModel, DensityScale, PowerCtTabular
+
+from app.services.wind_resource import STANDARD_DENSITY
 
 _WS_SAMPLE = np.arange(0, 30.25, 0.25)
+
+# Generic turbines: rated MW, rotor and hub in metres, IEC wind class. The rotors
+# give about 230 W/m2 (large) and 330 W/m2 (small); the classes are our assumption.
+GENERIC = {
+    'GEN2L': (2, 106, 90, 'III'), 'GEN2S': (2, 88, 80, 'II'),
+    'GEN4L': (4, 148, 110, 'III'), 'GEN4S': (4, 124, 95, 'II'),
+    'GEN6L': (6, 182, 125, 'III'), 'GEN6S': (6, 152, 110, 'II'),
+}
+
+
+def _generic_meta(mw, diameter, _hub, wind_class):
+    large = wind_class == 'III'
+    return {
+        'label': f'Generic {mw} MW, {"large" if large else "small"} rotor',
+        'description': f'{diameter} m rotor, sized for {"weak" if large else "medium"} wind. A generic curve calculated by '
+                       'PyWake, not a real product.',
+        'windClass': wind_class,
+    }
+
 
 PRESETS = {
     'V80': {
         'label': 'Vestas V80 — 2.0 MW',
         'description': 'Onshore/offshore workhorse turbine (Horns Rev 1) — a good general-purpose default.',
+        'windClass': 'I',
     },
     'V52': {
         'label': 'Vestas V52 — 850 kW',
         'description': 'Smaller onshore turbine — tighter spacing, lower wake footprint, good for small sites.',
+        'windClass': 'I',
     },
     'IEA37': {
         'label': 'IEA 3.35 MW Reference (IEA Task 37)',
         'description': 'Benchmark turbine from the IEA Task 37 layout studies. Its simplified power curve gives too '
                        'little energy in weak wind; use the low-wind turbine for energy estimates.',
+        'windClass': 'III',
+        'recommend': False,
     },
     'LOWWIND': {
         'label': 'Low-wind 3.35 MW (generic)',
         'description': 'Large rotor for its power, as built for weak-wind sites. A generic curve calculated by PyWake, '
                        'not a real product.',
+        'windClass': 'III',
     },
     'DTU10MW': {
         'label': 'DTU 10 MW Reference',
         'description': 'DTU’s large offshore reference turbine — big rotor, tall hub, utility-scale.',
+        'windClass': 'I',
     },
+    **{name: _generic_meta(*spec) for name, spec in GENERIC.items()},
 }
 
 
-def _low_wind():
+def _generic(name, diameter, hub, kw):
     from py_wake.wind_turbines.generic_wind_turbines import GenericWindTurbine
-    return GenericWindTurbine('Low-wind 3.35 MW', 130, 110, 3350, turbulence_intensity=0.10, ws_cutin=3, ws_cutout=25)
+    return GenericWindTurbine(name, diameter, hub, kw, turbulence_intensity=0.10, ws_cutin=3, ws_cutout=25)
+
+
+def _low_wind():
+    return _generic('Low-wind 3.35 MW', 130, 110, 3350)
 
 
 def _preset_class(name):
@@ -56,6 +88,9 @@ def _preset_class(name):
     if name == 'DTU10MW':
         from py_wake.examples.data.dtu10mw import DTU10MW
         return DTU10MW
+    if name in GENERIC:
+        mw, diameter, hub, _class = GENERIC[name]
+        return lambda: _generic(PRESETS[name]['label'], diameter, hub, mw * 1000)
     raise KeyError(f'Unknown preset turbine "{name}"')
 
 
@@ -104,7 +139,7 @@ def list_presets():
     for name in PRESETS:
         wt = build_preset_turbine(name)
         spec, _curve = _curve_and_spec(wt)
-        out.append({'name': name, **PRESETS[name], 'spec': spec})
+        out.append({'name': name, 'recommend': True, **PRESETS[name], 'spec': spec})
     return out
 
 
@@ -176,9 +211,43 @@ def build_table_turbine(name, rotor_diameter_m, hub_height_m, ws_table, power_kw
     return wt, spec, curve
 
 
+class AirDensity(AdditionalModel):
+    """Power and thrust in air of another density, for pitch-controlled turbines:
+    the curve is read at ws * (rho / 1.225)^(1/3), as in IEC 61400-12-1. At full
+    power the blades pitch and density changes nothing, so the speed is kept
+    there. That also leaves cut-out where it is."""
+
+    def __init__(self, rated_ms):
+        AdditionalModel.__init__(self, input_keys=['ws', 'Air_density'], optional_inputs=['Air_density'],
+                                 output_keys=['power', 'ct'])
+        self.rated_ms = rated_ms
+
+    def __call__(self, f, ws, Air_density=None, **kwargs):
+        ws = np.asarray(ws, dtype=float)
+        if Air_density is not None:
+            same = ws * (float(np.mean(Air_density)) / STANDARD_DENSITY) ** (1 / 3)
+            ws = np.where(np.minimum(ws, same) >= self.rated_ms, ws, same)
+        return np.asarray(f(ws, **kwargs))
+
+
+def _use_air_density(wt, rated_ms):
+    """Replaces PyWake's DensityScale, which also lowers rated power."""
+    f = wt.powerCtFunction
+    # A new list: PyWake shares its default one between turbines.
+    f.model_lst = [m for m in f.model_lst if not isinstance(m, DensityScale)] + [AirDensity(rated_ms)]
+    f.add_inputs([], ['Air_density'])
+
+
 def build_turbine_from_spec(spec):
-    """Dispatch a frontend-supplied turbine spec (preset ref or custom
-    payload) to a py_wake WindTurbine + display spec/curve."""
+    """Turns a turbine from the browser (preset name or custom numbers) into a
+    py_wake WindTurbine that accepts Air_density, plus its spec and curve in
+    standard air."""
+    wt, turbine_spec, curve = _build(spec)
+    _use_air_density(wt, turbine_spec['ratedMs'])
+    return wt, turbine_spec, curve
+
+
+def _build(spec):
     kind = spec.get('kind')
     if kind == 'preset':
         wt = build_preset_turbine(spec['name'])

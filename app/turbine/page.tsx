@@ -69,6 +69,7 @@ export default function WindCatcherSinglePage() {
         turbine: turbineSelection,
         layout: [{ x: 0, y: 0 }],
         wakeModel: "NOJ",
+        siteDetails: true,
       });
       const now = useWindCatcherStore.getState();
       if (now.location !== location || now.turbineSelection !== turbineSelection) {
@@ -115,7 +116,7 @@ export default function WindCatcherSinglePage() {
                 <WindRose sectors={resource.sectors} />
                 <p className="text-xs text-ink-500">
                   Mean wind speed {resource.meanWindSpeed} m/s at {resource.hubHeightM} m · Weibull A {resource.weibullA}, k{" "}
-                  {resource.weibullK} · shear exponent α {resource.shearExponent}
+                  {resource.weibullK} · shear exponent α {resource.shearExponent} · air density {resource.airDensity.toFixed(2)} kg/m³
                 </p>
               </div>
             )}
@@ -125,7 +126,7 @@ export default function WindCatcherSinglePage() {
           <a href="https://open-meteo.com/" target="_blank" rel="noopener" className="text-blueprint-600 hover:underline">
             Weather data by Open-Meteo.com
           </a>
-          {": hourly wind from ECMWF's IFS weather model, 9 km grid"}
+          {": hourly weather from ECMWF's IFS weather model, 9 km grid"}
           {resource && `, for ${resource.dataYears[0]}–${resource.dataYears[1]}`}
           {". Good for comparing sites and early estimates, not a bankable resource assessment."}
         </p>
@@ -148,7 +149,7 @@ export default function WindCatcherSinglePage() {
       <StepSection
         n={4}
         title="Calculate the energy"
-        hint="Combines the wind in Step 2 with the turbine's power curve. Calculate again after any change above."
+        hint="Combines the wind and air density in Step 2 with the turbine's power curve. Calculate again after any change above."
       >
         <div className="space-y-3">
           <Button
@@ -171,7 +172,7 @@ export default function WindCatcherSinglePage() {
       <StepSection
         n={5}
         title="Review the results"
-        hint="Expected energy in a year, and which wind speeds and directions it comes from."
+        hint="Expected energy in a year, when it comes, and how other turbines would do here."
       >
         {singleResult && turbineDetail ? (
           <SingleTurbineResults result={singleResult} spec={turbineDetail.spec} />

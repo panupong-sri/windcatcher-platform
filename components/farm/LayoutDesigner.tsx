@@ -1,33 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Grid3x3, Minus, Move, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import { Grid3x3, Minus, Move, Plus, Ruler, Trash2 } from "lucide-react";
 import { AnnotatedCard, AnnotationLabel } from "@/components/ui/blueprint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { generateGrid, type GridParams } from "@/lib/layoutGrid";
-import type { LayoutPoint } from "@/lib/types";
+import { between, distanceText, MIN_SPACING_D, toEdge, tooClose } from "@/lib/distances";
+import { inside } from "@/lib/sitePolygon";
+import type { LayoutPoint, Location } from "@/lib/types";
+
+/** Leaflet needs `window`, so the map never renders on the server. */
+const LayoutMap = dynamic(() => import("./LayoutMap").then((m) => m.LayoutMap), {
+  ssr: false,
+  loading: () => <div className="h-[26rem] border border-paper-200 bg-paper-50" />,
+});
 
 export const MAX_TURBINES = 60;
-
-type Box = { minX: number; maxY: number; width: number; height: number };
-
-/** The area to show, in metres: every turbine plus a margin. */
-function fitBox(layout: LayoutPoint[], diameterM: number): Box {
-  const margin = Math.max(diameterM * 2, 100);
-  const xs = layout.length ? layout.map((p) => p.x) : [0];
-  const ys = layout.length ? layout.map((p) => p.y) : [0];
-  const minX = Math.min(...xs) - margin;
-  const maxY = Math.max(...ys) + margin;
-  return {
-    minX,
-    maxY,
-    width: Math.max(Math.max(...xs) + margin - minX, 200),
-    height: Math.max(maxY - (Math.min(...ys) - margin), 200),
-  };
-}
 
 const TOOLS = [
   { key: "select", label: "Drag turbines", icon: Move },
@@ -35,77 +27,56 @@ const TOOLS = [
   { key: "remove", label: "Remove", icon: Minus },
 ] as const;
 
+/** The nearest turbine and the site edge, in words. */
+function pickedText(layout: LayoutPoint[], picked: number, diameterM: number, boundary?: LayoutPoint[]): string {
+  const p = layout[picked];
+  const others = layout.map((q, i) => ({ i, metres: between(p, q) })).filter(({ i }) => i !== picked);
+  const near = others.length ? others.reduce((a, b) => (b.metres < a.metres ? b : a)) : null;
+  const edge = boundary && distanceText(toEdge(p, boundary).metres, diameterM);
+  return [
+    near ? `Turbine ${picked} is nearest to turbine ${near.i}, ${distanceText(near.metres, diameterM)} away.` : `Turbine ${picked} stands alone.`,
+    edge && (inside(p, boundary) ? `It is ${edge} from the edge of the site.` : `It is outside the site, by ${edge}.`),
+    "Click it again to go back.",
+  ].filter(Boolean).join(" ");
+}
+
 export function LayoutDesigner({
   layout,
   onLayoutChange,
   gridParams,
   onGridParamsChange,
   diameterM,
+  boundary,
+  location,
+  showGrid = true,
 }: {
   layout: LayoutPoint[];
   onLayoutChange: (layout: LayoutPoint[]) => void;
   gridParams: GridParams;
   onGridParamsChange: (params: GridParams) => void;
   diameterM: number;
+  /** Corners of the drawn site, in metres from the pin. */
+  boundary?: LayoutPoint[];
+  /** The pin. Without it the layout is drawn on a plain background. */
+  location: Location | null;
+  /** Offer the grid generator. Off when the optimizer has placed the turbines. */
+  showGrid?: boolean;
 }) {
   const [tool, setTool] = useState<"select" | "add" | "remove">("select");
-  // The view stays still during a drag, and refits when the turbine is dropped.
-  const [drag, setDrag] = useState<{ id: number; box: Box } | null>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
+  const [measuring, setMeasuring] = useState(false);
+  const [pick, setPick] = useState<number | null>(null);
+  const [hidden, setHidden] = useState(0);
+  const picked = measuring && tool === "select" && pick !== null && pick < layout.length ? pick : null;
 
-  // Browsers ignore touch-action on shapes inside an SVG, so a finger on a
-  // turbine would scroll the page. React's touch listeners can't prevent that.
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg || tool !== "select") return;
-    const keep = (e: TouchEvent) => {
-      if (e.cancelable && (e.target as Element).hasAttribute("data-turbine")) e.preventDefault();
-    };
-    svg.addEventListener("touchstart", keep, { passive: false });
-    return () => svg.removeEventListener("touchstart", keep);
-  }, [tool]);
-
-  const { minX, maxY, width, height } = drag?.box ?? fitBox(layout, diameterM);
-  const viewBox = `${minX} ${-maxY} ${width} ${height}`;
-  const turbineRadius = Math.max(diameterM / 2, width / 120);
-
-  function clientToMeters(clientX: number, clientY: number): LayoutPoint | null {
-    const svg = svgRef.current;
-    if (!svg) return null;
-    const pt = svg.createSVGPoint();
-    pt.x = clientX;
-    pt.y = clientY;
-    const ctm = svg.getScreenCTM();
-    if (!ctm) return null;
-    const local = pt.matrixTransform(ctm.inverse());
-    return { x: Math.round(local.x), y: Math.round(-local.y) };
-  }
-
-  function handleCanvasClick(e: React.MouseEvent<SVGSVGElement>) {
-    if (tool !== "add") return;
-    const p = clientToMeters(e.clientX, e.clientY);
-    if (!p || layout.length >= MAX_TURBINES) return;
-    onLayoutChange([...layout, p]);
-  }
-
-  function handleTurbineDown(e: React.PointerEvent<SVGCircleElement>, id: number) {
-    if (tool !== "select") return;
-    svgRef.current?.setPointerCapture(e.pointerId);
-    setDrag({ id, box: { minX, maxY, width, height } });
-  }
-
-  function handlePointerMove(e: React.PointerEvent<SVGSVGElement>) {
-    if (!drag) return;
-    const p = clientToMeters(e.clientX, e.clientY);
-    if (!p) return;
-    const inside = {
-      x: Math.min(Math.max(p.x, Math.ceil(minX)), Math.floor(minX + width)),
-      y: Math.min(Math.max(p.y, Math.ceil(maxY - height)), Math.floor(maxY)),
-    };
-    onLayoutChange(layout.map((pt, i) => (i === drag.id ? inside : pt)));
-  }
+  const outside = layout.map((p) => boundary !== undefined && !inside(p, boundary));
+  const close = layout.map((p, i) => layout.some((q, j) => i !== j && tooClose(between(p, q), diameterM)));
+  const warnings = [
+    { n: outside.filter(Boolean).length, text: "outside the drawn site" },
+    { n: close.filter(Boolean).length, text: `closer than ${MIN_SPACING_D} rotor diameters to another` },
+  ].filter((w) => w.n > 0);
 
   function handleDelete(id: number) {
+    setPick(null);
     onLayoutChange(layout.filter((_, i) => i !== id));
   }
 
@@ -130,28 +101,32 @@ export function LayoutDesigner({
         {layout.length >= MAX_TURBINES && <span className="text-negative"> (max {MAX_TURBINES})</span>}
       </AnnotationLabel>
 
-      <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
-        {gridFields.map((f) => (
-          <div key={f.key}>
-            <Label className="mb-1 text-[11px] font-normal">{f.label}</Label>
-            <Input
-              type="number"
-              step={f.step}
-              value={gridParams[f.key]}
-              onChange={(e) => onGridParamsChange({ ...gridParams, [f.key]: Number(e.target.value) })}
-              className="h-8 text-xs"
-            />
+      {showGrid && (
+        <>
+          <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
+            {gridFields.map((f) => (
+              <div key={f.key}>
+                <Label className="mb-1 text-[11px] font-normal">{f.label}</Label>
+                <Input
+                  type="number"
+                  step={f.step}
+                  value={gridParams[f.key]}
+                  onChange={(e) => onGridParamsChange({ ...gridParams, [f.key]: Number(e.target.value) })}
+                  className="h-8 text-xs"
+                />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <div className="flex items-center gap-2 max-sm:flex-col max-sm:items-start">
-        <Button type="button" size="sm" variant="outline" onClick={applyGrid}>
-          Generate grid
-        </Button>
-        <span className="text-xs text-ink-500">
-          Spacing is relative to rotor diameter (D = {diameterM.toFixed(0)} m) — a common rule of thumb is 5–9D downwind, 3–5D crosswind.
-        </span>
-      </div>
+          <div className="flex items-center gap-2 max-sm:flex-col max-sm:items-start">
+            <Button type="button" size="sm" variant="outline" onClick={applyGrid}>
+              Generate grid
+            </Button>
+            <span className="text-xs text-ink-500">
+              Spacing is relative to rotor diameter (D = {diameterM.toFixed(0)} m) — a common rule of thumb is 5–9D downwind, 3–5D crosswind.
+            </span>
+          </div>
+        </>
+      )}
 
       <div className="flex flex-wrap items-center gap-1.5">
         {TOOLS.map(({ key, label, icon: Icon }) => (
@@ -170,6 +145,17 @@ export function LayoutDesigner({
         ))}
         <button
           type="button"
+          aria-pressed={measuring}
+          onClick={() => setMeasuring(!measuring)}
+          className={cn(
+            "flex items-center gap-1 border px-2 py-1 text-xs sm:ml-3",
+            measuring ? "border-blueprint-600 bg-blueprint-50 text-blueprint-600" : "border-paper-200 text-ink-600"
+          )}
+        >
+          <Ruler className="h-3 w-3" /> {`Distances ${measuring ? "on" : "off"}`}
+        </button>
+        <button
+          type="button"
           onClick={() => onLayoutChange([])}
           className="ml-auto flex items-center gap-1 text-xs text-ink-600 hover:text-negative"
         >
@@ -177,46 +163,33 @@ export function LayoutDesigner({
         </button>
       </div>
 
-      <svg
-        ref={svgRef}
-        viewBox={viewBox}
-        className={cn("h-80 w-full border border-paper-200 bg-paper-50", tool === "add" ? "cursor-crosshair" : "cursor-default")}
-        onClick={handleCanvasClick}
-        onPointerMove={handlePointerMove}
-        onPointerUp={() => setDrag(null)}
-        onPointerCancel={() => setDrag(null)}
-      >
-        {layout.map((p, i) => (
-          <g key={i} transform={`translate(${p.x}, ${-p.y})`}>
-            <circle
-              r={turbineRadius / 2}
-              fill="#1ca89c"
-              fillOpacity={0.25}
-              stroke="#0e6e66"
-              strokeWidth={width / 400}
-            />
-            <circle r={width / 220} fill="#0e6e66" />
-            <text y={-turbineRadius / 2 - width / 120} textAnchor="middle" className="fill-ink-700 [font-size:calc(var(--label)*1px)] max-sm:[font-size:calc(var(--label)*2px)]" style={{ "--label": width / 60 } as React.CSSProperties}>
-              {i}
-            </text>
-            {/* Larger than the drawing, so a finger can hit it. */}
-            <circle
-              r={turbineRadius * 1.4}
-              fill="transparent"
-              data-turbine
-              onPointerDown={(e) => handleTurbineDown(e, i)}
-              onClick={(e) => {
-                if (tool !== "remove") return;
-                e.stopPropagation();
-                handleDelete(i);
-              }}
-              onDoubleClick={() => tool === "select" && handleDelete(i)}
-              className={tool === "select" ? "cursor-move" : tool === "remove" ? "cursor-pointer" : ""}
-            />
-          </g>
-        ))}
-      </svg>
-      <p className="text-xs text-ink-500">Use Remove, or double-click a turbine, to take it away. Coordinates are metres relative to the site reference point (the map pin).</p>
+      <LayoutMap
+        layout={layout}
+        diameterM={diameterM}
+        boundary={boundary}
+        location={location}
+        tool={tool}
+        flagged={layout.map((_, i) => outside[i] || close[i])}
+        measuring={measuring}
+        picked={picked}
+        onMove={(id, to) => onLayoutChange(layout.map((p, i) => (i === id ? to : p)))}
+        onAdd={(at) => layout.length < MAX_TURBINES && onLayoutChange([...layout, at])}
+        onRemove={handleDelete}
+        onPick={setPick}
+        onHidden={setHidden}
+      />
+      {measuring && layout.length > 0 && (
+        <p role="status" className="text-xs text-ink-700">
+          {picked === null ? (layout.length > 1 ? "Distances between neighbouring turbines, centre to centre. Click a turbine to measure from it." : "Add another turbine to measure between them.") : pickedText(layout, picked, diameterM, boundary)}
+          {hidden > 0 && ` ${hidden} ${hidden === 1 ? "distance has" : "distances have"} no room at this zoom. Zoom in to see more.`}
+        </p>
+      )}
+      {warnings.length > 0 && (
+        <p role="status" className="text-xs text-negative">
+          {`In red: ${warnings.map((w) => `${w.n} ${w.n === 1 ? "turbine" : "turbines"} ${w.text}`).join(", and ")}. You can still simulate this layout.`}
+        </p>
+      )}
+      <p className="text-xs text-ink-500">Use Remove, or double-click a turbine, to take it away. Circles show the rotors at true size.</p>
     </AnnotatedCard>
   );
 }

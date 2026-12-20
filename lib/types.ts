@@ -16,6 +16,8 @@ export type WindResource = {
   weibullA: number;
   weibullK: number;
   shearExponent: number;
+  /** Mean at hub height, kg/m³. */
+  airDensity: number;
   sectors: WindSector[];
   timeseries: {
     timeDays: number[];
@@ -44,8 +46,13 @@ export type TurbinePreset = {
   name: string;
   label: string;
   description: string;
+  /** IEC class: how strong a wind the turbine is built for. */
+  windClass: WindClass;
+  /** False where the curve is unfit for energy estimates. */
+  recommend: boolean;
   spec: TurbineSpec;
 };
+export type WindClass = "I" | "II" | "III";
 
 /** Mirrors backend GET /turbines/<name>. */
 export type TurbinePresetDetail = TurbinePreset & { curve: TurbineCurve };
@@ -116,6 +123,44 @@ export type SimulateResponse = {
   wakeModel: string;
   turbineIntensity: number;
   resource: WindResource;
+  /** Only when the request asks for it. */
+  siteDetails?: SiteDetails;
+};
+
+/** When one turbine makes its energy. Months count from 0, hours are local
+ * solar time. MWh add up to the yearly energy in an average year; daily power
+ * and the duration curve are the plain hours. */
+export type SiteDetails = {
+  years: number[];
+  utcOffsetH: number;
+  /** Yearly energy from the Weibull fit over that of the real hours. */
+  energyScale: number;
+  /** [month][hour], average year. */
+  monthHourMwh: number[][];
+  /** [year][month] */
+  monthlyMwh: number[][];
+  /** [month][16 directions from north], % of the month's hours. */
+  dirByMonthPct: number[][];
+  /** One entry per year, one value per day. */
+  daily: { ws: (number | null)[]; wd: (number | null)[]; powerKw: (number | null)[] }[];
+  duration: {
+    /** Power reached for at least 0, 1, … 100% of the time. */
+    powerKw: number[];
+    calmHours: number;
+    stormHours: number;
+    partHours: number;
+    fullHours: number;
+  };
+  comparison: TurbineAtSite[];
+};
+
+export type TurbineAtSite = {
+  label: string;
+  aepGwh: number;
+  ratedKw: number;
+  hubHeightM: number;
+  capacityFactorPct: number;
+  chosen: boolean;
 };
 
 export type SimulateParams = {
@@ -126,6 +171,7 @@ export type SimulateParams = {
   turbine: TurbineSelection;
   layout: LayoutPoint[];
   wakeModel: string;
+  siteDetails?: boolean;
 };
 
 /** Mirrors backend POST /flow-map response — a horizontal wake
@@ -179,6 +225,74 @@ export type FlowVolumeResponse = {
 };
 
 export type FlowVolumeParams = Omit<FlowMapParams, "height">;
+
+export type LayoutPattern = "square" | "staggered" | "stretched" | "stretched2" | "row";
+
+/** One candidate layout, already turned to its best angle. */
+export type LayoutOption = {
+  pattern: LayoutPattern;
+  /** Spacing whose square is the land per turbine, in rotor diameters. */
+  spacingD: number;
+  withinD: number;
+  /** Missing for a single row. */
+  betweenD: number | null;
+  /** Clockwise from rows running east. */
+  turnDeg: number;
+  lossPct: number;
+  landKm2: number;
+  /** Sides of the farm along its rows, setback included. */
+  longM: number;
+  shortM: number;
+  layout: LayoutPoint[];
+};
+
+/** Mirrors backend POST /optimize/turbine. */
+export type TurbineSearch = {
+  spec: TurbineSpec;
+  count: number;
+  mw: number;
+  /** Energy of one turbine alone. */
+  oneGwh: number;
+  /** Mean wind at hub height, m/s. */
+  meanWs: number;
+  setbackM: number;
+  /** Empty when the farm has over 60 turbines or doesn't fit the site. */
+  options: LayoutOption[];
+  /** Most turbines the site holds, when the wanted number doesn't fit. */
+  mostInSite: number | null;
+};
+
+/** Inputs every optimizer request shares. */
+export type OptimizerCase = {
+  lat: number;
+  lon: number;
+  years: number;
+  ti: number;
+  turbine: TurbineSelection;
+  wakeModel: string;
+  /** Distance to the site edge, in tip heights. */
+  setbackTips: number;
+  /** Corners in metres from the pin; leave out for open land. */
+  boundary?: LayoutPoint[];
+};
+export type TurbineSearchParams = OptimizerCase & { targetMw: number };
+
+/** Mirrors backend POST /optimize/spacing. */
+export type SpacingStudy = {
+  /** Distances tried, in rotor diameters. */
+  steps: number[];
+  /** [between rows][within a row]; missing cells don't fit the site. None for a single row. */
+  cells: ({ lossPct: number; landKm2: number } | null)[][] | null;
+  turns: { turnDeg: number; lossPct: number | null }[];
+};
+export type SpacingParams = OptimizerCase & { pattern: LayoutPattern; spacingD: number; turnDeg: number; count: number };
+
+/** Mirrors backend POST /optimize/improve: one round of moving single turbines. */
+export type ImproveRound = { layout: LayoutPoint[]; startLossPct: number; lossPct: number; landKm2: number; tries: number; kept: number };
+export type ImproveParams = OptimizerCase & { layout: LayoutPoint[]; home: LayoutPoint[]; wholeSite: boolean; round: number };
+
+/** Mirrors backend POST /optimize/check: wake loss by model, %. */
+export type ModelCheck = Record<string, number>;
 
 export type ApiError = { error: string };
 

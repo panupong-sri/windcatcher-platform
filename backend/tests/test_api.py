@@ -7,7 +7,9 @@ import pytest
 import requests
 
 from app import create_app
-from app.services import wind_resource
+from app.services import site_details, wind_resource
+from app.services.pywake_calc import annual_energy_gwh
+from app.services.wind_turbines import PRESETS, build_turbine_from_spec
 
 
 @pytest.fixture
@@ -44,6 +46,8 @@ def weather(monkeypatch):
             'time': idx.strftime('%Y-%m-%dT%H:%M').tolist(),
             'wind_speed_10m': (ws100 * 0.7).tolist(), 'wind_direction_10m': wd.tolist(),
             'wind_speed_100m': ws100.tolist(), 'wind_direction_100m': wd.tolist(),
+            # About 1.225 kg/m3 at 100 m.
+            'temperature_2m': [10.0] * len(idx), 'surface_pressure': [1005.0] * len(idx),
         }})
 
     monkeypatch.setattr(wind_resource.requests, 'get', fake)
@@ -70,7 +74,10 @@ def test_health(client):
 
 def test_catalog(client):
     presets = client.get('/turbines').get_json()
-    assert [p['name'] for p in presets] == ['V80', 'V52', 'IEA37', 'LOWWIND', 'DTU10MW']
+    assert [p['name'] for p in presets] == ['V80', 'V52', 'IEA37', 'LOWWIND', 'DTU10MW', 'GEN2L', 'GEN2S', 'GEN4L', 'GEN4S', 'GEN6L', 'GEN6S']
+    assert [p['name'] for p in presets if not p['recommend']] == ['IEA37']
+    assert all(p['windClass'] in ('I', 'II', 'III') for p in presets)
+    assert next(p for p in presets if p['name'] == 'GEN4L')['spec']['ratedKw'] == pytest.approx(4000, rel=0.001)
     detail = client.get('/turbines/V80').get_json()
     assert detail['spec']['ratedKw'] == 2000 and detail['spec']['rotorDiameterM'] == 80
     assert len(client.get('/wake-models').get_json()) == 4
@@ -197,3 +204,68 @@ def test_unexpected_errors_hide_details(client, weather, monkeypatch):
     monkeypatch.setattr('app.api.wind_simulation.run_simulation', boom)
     res = client.post('/simulate', json=farm())
     assert res.status_code == 500 and 'secret' not in res.get_json()['error']
+
+
+SPECS = [{'kind': 'preset', 'name': name} for name in PRESETS] + [PARAMETRIC, TABLE]
+
+
+@pytest.mark.parametrize('spec', SPECS, ids=lambda s: s['name'] + s['kind'])
+def test_air_density(client, weather, spec):
+    resource = wind_resource.get_wind_resource(55.5, 7.9, 100)
+    wt, turbine, curve = build_turbine_from_spec(spec)
+    thin, standard, dense = (annual_energy_gwh({**resource, 'airDensity': rho}, wt) for rho in (1.1, 1.225, 1.3))
+    assert thin < standard < dense
+    # Standard air leaves the curve alone. Other air moves neither rated power nor cut-out.
+    ws = np.array(curve['ws'])
+    plain = np.asarray(wt.power(ws))
+    assert np.allclose(wt.power(ws, Air_density=1.225), plain)
+    for rho in (1.1, 1.3):
+        power = np.asarray(wt.power(ws, Air_density=rho))
+        assert power.max() <= plain.max() * 1.0001
+        above = ws >= turbine['ratedMs'] + 1
+        assert np.allclose(power[above], plain[above])
+
+
+def test_air_density_from_weather():
+    def rho(t, p, hub=0):
+        return wind_resource._air_density({'temperature_2m': [t, None], 'surface_pressure': [p, None]}, hub)
+
+    assert rho(15, 1013.25) == pytest.approx(1.225, abs=0.001)
+    assert rho(30, 980) < 1.13
+    assert rho(15, 1013.25, hub=100) == pytest.approx(1.213, abs=0.001)
+    assert wind_resource._air_density({}, 100) == 1.225
+    assert wind_resource._air_density({'temperature_2m': [None], 'surface_pressure': [None]}, 100) == 1.225
+
+
+@pytest.mark.parametrize('spec', [V80, TABLE])
+def test_site_details_add_up(client, weather, spec):
+    body = client.post('/simulate', json=farm(turbine=spec, siteDetails=True)).get_json()
+    d, mwh = body['siteDetails'], body['farmAepGwh'] * 1000
+    assert np.sum(d['monthHourMwh']) == pytest.approx(mwh, rel=0.001)
+    assert np.sum(d['monthlyMwh']) / 3 == pytest.approx(mwh, rel=0.001)
+    assert np.allclose(np.sum(d['dirByMonthPct'], axis=1), 100, atol=0.1)
+    assert sum(d['duration'][k] for k in ('calmHours', 'stormHours', 'partHours', 'fullHours')) == pytest.approx(8760, abs=2)
+    assert d['duration']['powerKw'] == sorted(d['duration']['powerKw'], reverse=True)
+    assert 0.9 < d['energyScale'] < 1.1
+    assert [len(y['ws']) for y in d['daily']] == [365] * 3
+    chosen = [c for c in d['comparison'] if c['chosen']]
+    assert len(chosen) == 1 and chosen[0]['aepGwh'] == pytest.approx(body['farmAepGwh'], abs=0.001)
+    assert len(d['comparison']) == len(PRESETS) + (spec is not V80)
+    assert len(weather) == 1
+
+
+def test_site_details_only_on_request(client, weather):
+    assert 'siteDetails' not in client.post('/simulate', json=farm()).get_json()
+
+
+@pytest.mark.parametrize('lon, hour', [(100.5, 19), (-75, 7), (0, 12)])
+def test_hours_are_solar_time(client, weather, monkeypatch, lon, hour):
+    """Wind only at 12:00 UTC, from 350 and 10 degrees in turn."""
+    idx = pd.date_range('2021-01-01', '2023-12-31 23:00', freq='h')
+    noon = idx.hour == 12
+    table = pd.DataFrame({'ws': np.where(noon, 12.0, 0.0), 'wd': np.where(idx.hour % 2, 350.0, 10.0)}, index=idx)
+    monkeypatch.setattr(site_details, 'hourly_wind', lambda *a, **k: (table.copy(), None, 1.225))
+    d = client.post('/simulate', json=farm(lon=lon, siteDetails=True)).get_json()['siteDetails']
+    by_hour = np.sum(d['monthHourMwh'], axis=0)
+    assert by_hour[hour] > 0 and by_hour[hour] == pytest.approx(by_hour.sum())
+    assert all(w < 5 or w > 355 for y in d['daily'] for w in y['wd'])  # not 180

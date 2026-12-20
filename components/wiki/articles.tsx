@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { WikiFormula } from "@/components/wiki/WikiFormula";
-import { WikiVars, WikiRefTable, WikiCallout } from "@/components/wiki/WikiPrimitives";
+import { H3, P, WikiCallout, WikiLink, WikiRefTable, WikiVars } from "@/components/wiki/WikiPrimitives";
 import { ShearFigure, WeibullFigure, WindRoseFigure, WindWorkflowDiagram } from "./figures/resource";
 import { AepFigure, PowerCurveFigure } from "./figures/turbine";
 import { FarmWakeFigure, Wake3DFigure, WakeModelFigure } from "./figures/wake";
@@ -34,8 +34,8 @@ export const WIKI_ARTICLES: WikiArticle[] = [
             energy estimate for one machine.
           </li>
           <li>
-            <strong className="text-ink-900">Wind Farm Design</strong> — place multiple turbines of
-            that same type, choose a wake deficit model, and simulate the whole farm — AEP, per-turbine
+            <strong className="text-ink-900">Wind Farm Design</strong> — let the page find the best turbine
+            and layout for a size in MW, or place turbines yourself. Choose a wake deficit model, and simulate the whole farm — AEP, per-turbine
             wake loss, and an interactive wake heatmap. The last step shows the same wake physics as a
             3D flow field around the farm.
           </li>
@@ -45,7 +45,7 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           head={["Tab", "Input", "Output"]}
           rows={[
             ["Single Turbine", "Location, hub height, turbine model", "Wind rose, Weibull fit, annual energy, capacity factor"],
-            ["Wind Farm Design", "Turbine layout, wake model", "Farm AEP, per-turbine wake loss, wake heatmap, 3D wake volume with streaks and section planes"],
+            ["Wind Farm Design", "Farm size in MW or your own layout, site point or outline, wake model", "Recommended turbine and layout, sensitivity charts, farm AEP, per-turbine wake loss, wake heatmap, 3D wake volume with streaks and section planes"],
           ]}
         />
       </>
@@ -65,7 +65,7 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           </a>{" "}
           — a free, global weather API. For these years it holds ECMWF&rsquo;s IFS weather model on a 9&nbsp;km grid: model output, not
           measurements at the site. Both wind speed and direction are fetched at 10&nbsp;m and
-          100&nbsp;m, for every hour of 2021–2023.
+          100&nbsp;m, for every hour of 2021–2023, together with temperature and air pressure near the ground.
         </p>
 
         <h3 className="mb-1 mt-4 font-heading text-base font-semibold text-ink-900">Extrapolating to hub height</h3>
@@ -141,6 +141,14 @@ export const WIKI_ARTICLES: WikiArticle[] = [
             ["Cut-out", "Wind speed above which the turbine shuts down to protect itself from mechanical loads"],
           ]}
         />
+        <p className="text-sm text-ink-600">
+          Power curves are given for standard air, 1.225&nbsp;kg/m³. Warm or high sites have thinner air, so the same wind
+          carries less energy. WindCatcher takes the mean air density at hub height and reads the curve at a corrected speed:
+        </p>
+        <WikiFormula tex="v_\text{eq} = v \left(\frac{\rho}{1.225}\right)^{1/3}" />
+        <p className="text-sm text-ink-600">
+          Rated power stays the same: in thin air the turbine only needs a little more wind to reach it.
+        </p>
         <p className="text-sm text-ink-600">
           Between rated and cut-out, output holds flat at rated power via pitch control — this is why
           power curves have a distinctive S-curve-then-plateau shape rather than rising forever with
@@ -271,6 +279,69 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           Layouts are capped at 60 turbines per simulation, to keep the wake calculation (run across a
           full wind speed × direction sweep) fast enough for an interactive &ldquo;Simulate&rdquo; button.
         </WikiCallout>
+      </>
+    ),
+  },
+  {
+    id: "w-farm-optimizer",
+    title: "How the Farm Optimizer Chooses",
+    tagline: "What “the best design” means here, how it is searched, and what it leaves out.",
+    section: "Layout & Geometry",
+    content: (
+      <>
+        <P>
+          Give Wind Farm Design a size in MW and it compares turbines and layouts for your site. Choose a single
+          point if land is no limit, or draw the site as a polygon if it is.
+        </P>
+        <H3>The rule</H3>
+        <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-600">
+          <li>For each turbine, take the layout that needs the least land while its wake loss stays under your limit (8% unless you change it).</li>
+          <li>Across turbines, take the lowest cost per kWh after wakes. If others come within 2% of it, take the one that needs the least land.</li>
+          <li>Leave out turbines that are not built for the site&rsquo;s wind, miss your MW by more than 10%, or need more than 60 machines.</li>
+        </ol>
+        <H3>The search</H3>
+        <WikiRefTable
+          head={["Choice", "What is tried"]}
+          rows={[
+            ["Layout type", "Square, staggered, two stretched grids with rows 1.5 and 2 times further apart, and a single row"],
+            ["Spacing", "3D to 10D in steps of 0.5D. It is the side of the square of land each turbine gets"],
+            ["Angle, open land", "Every degree"],
+            ["Angle, drawn site", "Every 15° (30° for more than 30 turbines), then finer around the best"],
+            ["Position, drawn site", "The grid is shifted, and if too many turbines fit, those furthest from the middle are dropped"],
+          ]}
+        />
+        <H3>Land used</H3>
+        <P>
+          Land is the outline around the outer turbines plus a setback, 1.1 times the tip height unless you change it.
+          In a drawn site it is cut at the site&rsquo;s edge. A single row scores very well on this measure but can be
+          kilometres long, so on open land the longest side may be at most 3 times the shortest.
+        </P>
+        <H3>Reading the distances</H3>
+        <P>
+          Distances run from turbine centre to turbine centre, in metres and then in rotor diameters, such as 525 m
+          (3.0D). In the layout editor, turn on Distances to see them between neighbours and along the site outline, or
+          click a turbine to measure from it to all others and to the site&rsquo;s edge.
+        </P>
+        <H3>Moving turbines one by one</H3>
+        <P>
+          After a regular grid is chosen, the page can move one turbine at a time and keep each move that makes more
+          energy. Turbines stay 3D apart and inside the farm&rsquo;s outline. The gain is real in the model, but it
+          leans on one wind rose and one wake model, so check it with all four models on the same step.
+        </P>
+        <WikiRefTable
+          head={["Wind class", "Highest mean wind at hub height"]}
+          rows={[["I", "10 m/s"], ["II", "8.5 m/s"], ["III", "7.5 m/s"]]}
+        />
+        <WikiCallout variant="warn">
+          Turbines closer than about 5D wear out faster in each other&rsquo;s wakes. That is not calculated, so the
+          turbine maker must approve a close spacing. The whole site gets the wind of one point. Hills, roads, houses, noise limits, grid connection and land
+          prices are not included. Costs are estimates by turbine size for farms on land, and the wind classes of the
+          generic turbines are our assumption. Use the result to compare designs, not to buy turbines.
+        </WikiCallout>
+        <P>
+          See also <WikiLink to="w-farm-layout">Farm Layout &amp; Turbine Spacing</WikiLink> and{" "}
+          <WikiLink to="/farm">Wind Farm Design</WikiLink>.
+        </P>
       </>
     ),
   },

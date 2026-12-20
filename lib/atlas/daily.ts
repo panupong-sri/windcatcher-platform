@@ -45,7 +45,7 @@ export function peakHours(hours: number[]) {
 }
 
 export const hourName = (h: number) => `${String(((h % 24) + 24) % 24).padStart(2, "0")}:00`;
-const spanName = (start: number) => `${hourName(start)} to ${hourName(start + SPAN)}`;
+export const spanName = (start: number) => `${hourName(start)} to ${hourName(start + SPAN)}`;
 
 export function dailyInsight({ name, energy, ws10, ws100 }: DailyPlace): string {
   const { best, worst } = peakHours(hourly(energy));

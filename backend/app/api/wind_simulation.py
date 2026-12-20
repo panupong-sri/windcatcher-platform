@@ -4,6 +4,7 @@ from app.api import inputs
 from app.services.wind_resource import get_wind_resource
 from app.services.wind_turbines import build_turbine_from_spec
 from app.services.pywake_calc import run_simulation, compute_flow_map, compute_flow_volume
+from app.services.site_details import site_details
 
 bp = Blueprint('wind_simulation', __name__)
 
@@ -37,10 +38,13 @@ def _wind(body):
 
 @bp.route('/simulate', methods=['POST'])
 def simulate():
-    _body, load = _read_farm()
+    body, load = _read_farm()
     args, options = load()
     result = run_simulation(*args, **options)
     result['resource'] = args[0]
+    if body.get('siteDetails') is True:
+        lat, lon, years = inputs.site(body)
+        result['siteDetails'] = site_details(lat, lon, years, args[0], body['turbine'])
     return jsonify(result)
 
 

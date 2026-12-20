@@ -19,7 +19,6 @@ ARCHIVE_URL = 'https://archive-api.open-meteo.com/v1/archive'
 
 N_SECTORS = 16
 SECTOR_WIDTH = 360 / N_SECTORS
-TIMESERIES_DAYS = 30
 
 STANDARD_DENSITY = 1.225  # kg/m3, the air that power curves are given for
 R_DRY = 287.05
@@ -141,8 +140,7 @@ def sector_of(wd):
 
 def get_wind_resource(lat, lon, hub_height_m, years=3, end_year=DEFAULT_END_YEAR):
     """Fetch `years` of hourly wind data at (lat, lon), extrapolate to
-    hub height, and return a wind-rose/Weibull climatology plus a trailing
-    time-series window for plotting."""
+    hub height, and return a wind-rose/Weibull climatology."""
     start_year = end_year - years + 1
     df, alpha, air_density = hourly_wind(lat, lon, hub_height_m, years, end_year)
 
@@ -165,11 +163,6 @@ def get_wind_resource(lat, lon, hub_height_m, years=3, end_year=DEFAULT_END_YEAR
             'weibullK': round(k_s, 3),
         })
 
-    cutoff = df.index.max() - pd.Timedelta(days=TIMESERIES_DAYS)
-    tail = df[df.index > cutoff]
-    t0 = tail.index[0]
-    time_days = ((tail.index - t0).total_seconds() / 86400.0).round(4).tolist()
-
     return {
         'hubHeightM': hub_height_m,
         'dataYears': [start_year, end_year],
@@ -179,9 +172,4 @@ def get_wind_resource(lat, lon, hub_height_m, years=3, end_year=DEFAULT_END_YEAR
         'shearExponent': round(float(np.mean(alpha)), 3),
         'airDensity': air_density,
         'sectors': sectors,
-        'timeseries': {
-            'timeDays': time_days,
-            'ws': tail['ws'].round(2).tolist(),
-            'wd': tail['wd'].round(1).tolist(),
-        },
     }

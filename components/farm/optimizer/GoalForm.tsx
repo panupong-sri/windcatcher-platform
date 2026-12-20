@@ -7,27 +7,27 @@ import { AnnotatedCard } from "@/components/ui/blueprint";
 import { Button } from "@/components/ui/button";
 import { ApiClientError, listTurbinePresets } from "@/lib/apiClient";
 import { listCustomTurbines } from "@/lib/localTurbines";
-import { DEFAULT_GOAL, type Entry } from "@/lib/optimizer";
+import { DEFAULT_GOAL } from "@/lib/optimizer";
+import { cancelSearch, startSearch, useSearch } from "@/lib/search";
 import { useWindCatcherStore } from "@/lib/store";
 import { LimitSlider, NumberField } from "./fields";
-import { useSearch } from "./useSearch";
 
 /** What the farm should achieve, and the button that looks for it. */
 export function GoalForm() {
   const { goal, setGoal, ti, setTi, farm, setFarm, siteMode } = useWindCatcherStore();
-  const [entries, setEntries] = useState<Entry[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const { progress, error, start, cancel } = useSearch();
+  const { entries, progress, error } = useSearch();
+  const drawn = siteMode === "polygon";
 
   useEffect(() => {
     let gone = false;
     Promise.all([listTurbinePresets(), listCustomTurbines()])
       .then(([presets, custom]) => {
         if (gone) return;
-        setEntries([
+        useSearch.setState({ entries: [
           ...presets.filter((p) => p.recommend).map((p) => ({ id: p.name, label: p.label, selection: { kind: "preset" as const, name: p.name }, windClass: p.windClass })),
           ...custom.map((c) => ({ id: `custom:${c.name}`, label: `${c.name} (yours)`, selection: c.spec, windClass: null })),
-        ]);
+        ] });
       })
       .catch((e) => !gone && setLoadError(e instanceof ApiClientError ? e.message : "Could not load the turbines. Reload the page."));
     return () => {
@@ -42,7 +42,18 @@ export function GoalForm() {
   return (
     <AnnotatedCard accent="wind" className="space-y-5">
       <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-        <NumberField label="Farm size (MW)" hint="Rounded to whole turbines." value={goal.targetMw} min={0.1} max={1000} step={5} onChange={(targetMw) => setGoal({ targetMw })} />
+        <NumberField
+          key={siteMode}
+          label={drawn ? "Farm size (MW), optional" : "Farm size (MW)"}
+          hint={drawn ? "Leave blank for the most your site can hold." : "Rounded to whole turbines."}
+          blank={drawn ? "The most that fits" : undefined}
+          value={goal.targetMw}
+          min={0.1}
+          max={1000}
+          step={5}
+          onChange={(targetMw) => setGoal({ targetMw })}
+          onBlank={drawn ? () => setGoal({ targetMw: null }) : undefined}
+        />
         <LimitSlider value={goal.lossLimit} onChange={(lossLimit) => setGoal({ lossLimit })} />
       </div>
 
@@ -85,7 +96,7 @@ export function GoalForm() {
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3 text-sm text-ink-700" role="status">
             <span className="min-w-0">{`Turbine ${progress.done + 1} of ${progress.total}: ${progress.label}`}</span>
-            <Button type="button" size="sm" variant="outline" onClick={cancel}>
+            <Button type="button" size="sm" variant="outline" onClick={cancelSearch}>
               Cancel
             </Button>
           </div>
@@ -95,8 +106,8 @@ export function GoalForm() {
           {progress.done === 0 && <SlowNotice />}
         </div>
       ) : (
-        <Button type="button" className="w-full font-mono text-sm tracking-wide uppercase" disabled={!entries} onClick={() => start(included)}>
-          Find the best design
+        <Button type="button" className="w-full font-mono text-sm tracking-wide uppercase" disabled={!entries} onClick={startSearch}>
+          {drawn && goal.targetMw === null ? "Fill the site" : "Find the best design"}
         </Button>
       )}
       {(error ?? loadError) && (

@@ -5,7 +5,8 @@ import { ChartCard, INK } from "@/components/charts/chartKit";
 import { AnnotatedCard, AnnotationLabel } from "@/components/ui/blueprint";
 import { Button } from "@/components/ui/button";
 import { ApiClientError, getTurbinePresetDetail, previewCustomTurbine } from "@/lib/apiClient";
-import { cents, closest, design, km2, mostMw, rank, reasons, recommend, spacingText, type Design } from "@/lib/optimizer";
+import { cents, closest, countUnder, design, isCapped, km2, MAX_TURBINES, mwText, rank, reasons, recommend, siteAdvice, spacingText, type Design } from "@/lib/optimizer";
+import { findLimits, startSearch, useSearch } from "@/lib/search";
 import { toMetres } from "@/lib/sitePolygon";
 import { useWindCatcherStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,7 @@ export function useDesigns() {
   const { candidates, goal, siteMode, viewedId, viewedOption } = useWindCatcherStore();
   if (!candidates) return null;
   const designs = rank(candidates, goal, siteMode === "polygon");
-  const best = recommend(designs);
+  const best = recommend(designs, goal.targetMw === null);
   const shown = designs.find((d) => d.id === viewedId && d.option) ?? best ?? closest(designs) ?? designs.find((d) => d.option) ?? null;
   const viewed = shown && viewedOption && viewedOption !== shown.option ? design(shown.candidate, goal, siteMode === "polygon", viewedOption) : shown;
   return { designs, best, viewed };
@@ -32,11 +33,14 @@ export function CompareTurbines() {
   return (
     <div className="space-y-6">
       {old && <p role="status" className="text-sm text-ink-900">These layouts were found with another wake model or turbulence. Search again in Step 2 to use the current ones.</p>}
+      {siteMode === "polygon" && <SiteRoom designs={designs} best={best} />}
       {!best && <NothingFits designs={designs} />}
       {viewed?.option && <DesignCard design={viewed} best={best} designs={designs} />}
       <AnnotatedCard accent="wind">
         <LimitSlider value={goal.lossLimit} onChange={(lossLimit) => setGoal({ lossLimit })} />
-        <p className="mt-2 text-xs text-ink-600">Moving this picks again from the layouts already found, so there is no need to search again.</p>
+        <p className="mt-2 text-xs text-ink-600">
+          {goal.targetMw === null ? "The farm on screen was sized for the limit you searched with. Search again to size it for another." : "Moving this picks again from the layouts already found, so there is no need to search again."}
+        </p>
       </AnnotatedCard>
       <Ranking designs={designs} best={best} viewed={viewed} />
       <p className="text-xs text-ink-600">
@@ -67,25 +71,80 @@ export function useApply() {
   return { use, busy, error };
 }
 
-function NothingFits({ designs }: { designs: Design[] }) {
-  const { goal, setGoal, siteMode } = useWindCatcherStore();
-  const near = closest(designs);
-  const most = Math.floor(mostMw(designs) * 10) / 10;
-  const full = siteMode === "polygon" && !designs.some((d) => d.option) && most >= 0.1;
+/** Fills the site: the same search with the farm size left blank. */
+function fillSite() {
+  useWindCatcherStore.getState().setGoal({ targetMw: null });
+  startSearch();
+}
+
+/** How the farm compares with what the drawn site can hold. */
+function SiteRoom({ designs, best }: { designs: Design[]; best: Design | null }) {
+  const { goal, setGoal } = useWindCatcherStore();
+  const { limiting, limitError } = useSearch();
+  const advice = siteAdvice(designs, best, goal);
+
+  if (goal.targetMw === null) {
+    const at = designs[0]?.candidate.limit?.at;
+    if (at === undefined || at === goal.lossLimit) return null;
+    return (
+      <AnnotatedCard accent="neutral" role="status" className="flex flex-wrap items-center justify-between gap-3 text-sm text-ink-900">
+        <span className="min-w-0 flex-1 basis-72">{`These farms were sized for ${at}% wake loss. At ${goal.lossLimit}% the site holds a different number of turbines.`}</span>
+        <Button type="button" size="sm" variant="outline" onClick={startSearch}>
+          {`Fill the site at ${goal.lossLimit}%`}
+        </Button>
+      </AnnotatedCard>
+    );
+  }
   return (
     <AnnotatedCard accent="neutral" role="status" className="space-y-3">
+      <AnnotationLabel>What this site can hold</AnnotationLabel>
+      {advice ? (
+        <>
+          <p className="text-sm text-ink-900">{advice.text}</p>
+          {(advice.fill || advice.accept !== null) && (
+            <div className="flex flex-wrap gap-2">
+              {advice.fill && (
+                <Button type="button" size="sm" variant="outline" onClick={fillSite}>
+                  Design for the most
+                </Button>
+              )}
+              {advice.accept !== null && (
+                <Button type="button" size="sm" variant="outline" onClick={() => setGoal({ lossLimit: advice.accept! })}>
+                  {`Accept ${advice.accept}% wake loss`}
+                </Button>
+              )}
+            </div>
+          )}
+        </>
+      ) : limiting ? (
+        <p className="text-sm text-ink-600">{`Working out the most that fits. Turbine ${limiting.done + 1} of ${limiting.total}: ${limiting.label}`}</p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-ink-600">
+          {limitError && <span className="text-negative">{limitError}</span>}
+          <Button type="button" size="sm" variant="outline" onClick={findLimits}>
+            Work out the most that fits
+          </Button>
+        </div>
+      )}
+    </AnnotatedCard>
+  );
+}
+
+/** Why nothing is recommended. On a drawn site `SiteRoom` says it, once it knows. */
+function NothingFits({ designs }: { designs: Design[] }) {
+  const { goal, siteMode } = useWindCatcherStore();
+  const near = closest(designs);
+  if (siteMode === "polygon" && siteAdvice(designs, null, goal)) return null;
+  const land = siteMode === "polygon" ? " on this land" : "";
+  return (
+    <AnnotatedCard accent="neutral" role="status">
       <p className="text-sm text-ink-900">
         {near
-          ? `No design keeps the wake loss under ${goal.lossLimit}%${siteMode === "polygon" ? " on this land" : ""}. The closest is ${near.candidate.label}, at ${near.option!.lossPct.toFixed(1)}%. Accept more loss, build fewer MW or use more land.`
-          : full
-            ? `This land is too small for ${goal.targetMw} MW. It holds about ${most} MW with turbines as close as 3 rotor diameters, and spacing that tight loses a lot to wakes.`
+          ? `No design keeps the wake loss under ${goal.lossLimit}%${land}. The closest is ${near.candidate.label}, at ${near.option!.lossPct.toFixed(1)}%.${goal.targetMw === null ? "" : " Accept more loss, build fewer MW or use more land."}`
+          : goal.targetMw !== null && designs.some((d) => d.problem === "noRoom")
+            ? `This land is too small for ${mwText(goal.targetMw)}, even with turbines 3 rotor diameters apart.`
             : "No turbine meets every rule. The table below says why."}
       </p>
-      {full && (
-        <Button type="button" size="sm" variant="outline" onClick={() => setGoal({ targetMw: Math.max(0.1, Math.floor(most * 5) / 10) })}>
-          {`Set the farm to ${Math.max(0.1, Math.floor(most * 5) / 10)} MW`}
-        </Button>
-      )}
     </AnnotatedCard>
   );
 }
@@ -161,22 +220,34 @@ function DesignCard({ design, best, designs }: { design: Design; best: Design | 
 }
 
 const SORTS = {
+  energy: { label: "Energy", value: (d: Design) => -d.netGwh },
   cost: { label: "Power cost", value: (d: Design) => d.cost },
   cf: { label: "Capacity factor", value: (d: Design) => -d.cf },
   land: { label: "Land", value: (d: Design) => d.option?.landKm2 ?? Infinity },
 } as const;
 
+/** The most MW of this turbine the site holds. */
+function upTo({ candidate: { limit } }: Design, lossLimit: number): string {
+  const count = countUnder(limit!, lossLimit);
+  const mw = mwText((count * limit!.ratedKw) / 1000);
+  return isCapped(count) ? `site holds ${mw} or more (${MAX_TURBINES} turbines)` : `site holds up to ${mw}`;
+}
+
 function Ranking({ designs, best, viewed }: { designs: Design[]; best: Design | null; viewed: Design | null }) {
   const setViewedId = useWindCatcherStore((s) => s.setViewedId);
-  const [sort, setSort] = useState<keyof typeof SORTS>("cost");
+  const { goal, siteMode } = useWindCatcherStore();
+  const fill = goal.targetMw === null;
+  const [chosen, setSort] = useState<keyof typeof SORTS | null>(null);
+  const sort = chosen ?? (fill ? "energy" : "cost");
   const value = SORTS[sort].value;
   const usable = designs.filter((d) => !d.problem).sort((a, b) => value(a) - value(b));
   const rest = designs.filter((d) => d.problem);
-  const top = Math.max(...usable.map((d) => d.cost), 0.01);
+  const bar = (d: Design) => (fill ? d.netGwh : d.cost);
+  const top = Math.max(...usable.map(bar), 0.01);
   return (
     <ChartCard
-      title="Every turbine at its best layout"
-      hint="Each turbine gets the smallest layout under the wake loss limit. Cost per kWh covers building and running the farm, after wakes but before downtime and cable losses. Click a row to see its design."
+      title={fill ? "Every turbine at its largest farm" : "Every turbine at its best layout"}
+      hint={`${fill ? "Each turbine fills the site up to the wake loss limit. Bars show energy a year." : "Each turbine gets the smallest layout under the wake loss limit."} Cost per kWh covers building and running the farm, after wakes but before downtime and cable losses. Click a row to see its design.`}
       action={
         <div role="group" aria-label="Sort by" className="flex gap-1.5">
           {(Object.keys(SORTS) as (keyof typeof SORTS)[]).map((key) => (
@@ -210,10 +281,15 @@ function Ranking({ designs, best, viewed }: { designs: Design[]; best: Design | 
                 {d.id === best?.id && " (recommended)"}
               </span>
               <span className="flex items-center gap-2">
-                <span className="h-4 rounded-r" style={{ width: `${(d.cost / top) * 75}%`, backgroundColor: d.id === best?.id ? INK.wind : INK.axis }} />
-                <span className="font-mono text-ink-900">{cents(d.cost)}</span>
+                <span className="h-4 rounded-r" style={{ width: `${(bar(d) / top) * 75}%`, backgroundColor: d.id === best?.id ? INK.wind : INK.axis }} />
+                <span className="font-mono text-ink-900">{fill ? `${Math.round(d.netGwh)} GWh` : cents(d.cost)}</span>
               </span>
-              <span className="font-mono text-ink-600 sm:text-right">{`CF ${d.cf.toFixed(1)}%, ${km2(d.option!.landKm2)}, loss ${d.option!.lossPct.toFixed(1)}%`}</span>
+              <span className="font-mono text-ink-600 sm:text-right">
+                {fill
+                  ? `${mwText(d.candidate.search.mw)}, ${cents(d.cost)}/kWh, loss ${d.option!.lossPct.toFixed(1)}%`
+                  : `CF ${d.cf.toFixed(1)}%, ${km2(d.option!.landKm2)}, loss ${d.option!.lossPct.toFixed(1)}%`}
+                {!fill && siteMode === "polygon" && d.candidate.limit && <span className="block">{upTo(d, goal.lossLimit)}</span>}
+              </span>
             </button>
           </li>
         ))}

@@ -1,5 +1,6 @@
 import base64
 import copy
+import json
 
 import numpy as np
 import pandas as pd
@@ -7,7 +8,7 @@ import pytest
 import requests
 
 from app import create_app
-from app.services import site_details, wind_resource
+from app.services import pywake_calc, site_details, wind_resource
 from app.services.pywake_calc import annual_energy_gwh
 from app.services.wind_turbines import PRESETS, build_turbine_from_spec
 
@@ -106,6 +107,7 @@ def test_one_turbine_has_no_wake_loss(client, weather):
     assert body['wakeLossPct'] == 0
     assert 0 < body['farmAepGwh'] < 2.0 * 8.76
     assert sum(d['aepGwh'] for d in body['aepByWd']) == pytest.approx(body['farmAepGwh'], abs=0.01)
+    assert sum(d['lostGwh'] for d in body['aepByWd']) == pytest.approx(body['farmAepNoWakeGwh'] - body['farmAepGwh'], abs=0.001)
 
 
 @pytest.mark.parametrize('model', ['NOJ', 'Bastankhah', 'GCL', 'IEA37Gaussian'])
@@ -237,17 +239,79 @@ def test_air_density_from_weather():
     assert wind_resource._air_density({'temperature_2m': [None], 'surface_pressure': [None]}, 100) == 1.225
 
 
+DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+
+def energy(part):
+    """MWh in an average year from the average hours of each month."""
+    return (np.sum(part['hourKw'], axis=1) * DAYS).sum() / 1000
+
+
+def test_both_wake_views_agree(client, weather):
+    wind = {'ws': 8.5, 'wd': 270}
+    flat, volume = (client.post(path, json=farm(layout=ROW, **wind)).get_json() for path in ('/flow-map', '/flow-volume'))
+    assert flat['farmPowerKw'] == volume['farmPowerKw'] > 0
+    assert flat['wakeLossPct'] == volume['wakeLossPct'] > 5
+    assert volume['freePowerKw'] * 3 > volume['farmPowerKw']
+
+
+def test_farm_details_add_up(client, weather):
+    body = client.post('/simulate', json=farm(layout=ROW, siteDetails=True)).get_json()
+    d = body['siteDetails']
+    assert 'comparison' not in d and 'duration' not in d
+    for t, part in zip(body['perTurbine'], d['turbines'], strict=True):
+        assert np.sum(part['monthlyMwh']) / 3 == pytest.approx(t['aepGwh'] * 1000, rel=0.001)
+    for key in ('hourKw', 'monthlyMwh', 'dailyKw'):
+        assert np.allclose(np.sum([t[key] for t in d['turbines']], axis=0), d['farm'][key], rtol=0.01, atol=0.3)
+    # The wind comes from the west, so the first turbine is free of wakes.
+    losses = [np.mean(t['lossPct']) for t in d['turbines']]
+    assert losses[0] < losses[1] and np.mean(d['farm']['lossPct']) == pytest.approx(body['wakeLossPct'], abs=1)
+
+
+@pytest.mark.parametrize('model', ['NOJ', 'GCL'])
+def test_hours_from_the_table_match_the_wake_model(client, weather, model):
+    resource = wind_resource.get_wind_resource(55.5, 7.9, 70)
+    df, *_ = wind_resource.hourly_wind(55.5, 7.9, 70)
+    df = df.iloc[:1500]
+    wt, _spec, _curve = build_turbine_from_spec(V80)
+    kw, _free = site_details._hourly_power(df, resource, wt, ROW, model, 0.1)
+    exact = pywake_calc.build_wf_model(model, pywake_calc.build_site(resource), wt)(
+        [0, 400, 800], [0, 0, 0], wd=df['wd'].to_numpy(), ws=df['ws'].to_numpy(), time=np.arange(len(df)),
+        Air_density=resource['airDensity']).Power.values / 1000
+    assert kw.sum() == pytest.approx(exact.sum(), rel=0.005)
+
+
+def test_a_calm_site_makes_nothing(client, weather, monkeypatch):
+    idx = pd.date_range('2021-01-01', '2023-12-31 23:00', freq='h')
+    table = pd.DataFrame({'ws': 1.0, 'wd': 90.0}, index=idx)
+    monkeypatch.setattr(site_details, 'hourly_wind', lambda *a, **k: (table.copy(), None, 1.225))
+    d = client.post('/simulate', json=farm(layout=ROW, siteDetails=True)).get_json()['siteDetails']
+    assert np.sum(d['farm']['monthlyMwh']) == 0 and max(d['farm']['lossPct']) == 0
+
+
+def test_a_big_farm_answer_is_small(client, weather):
+    layout = [{'x': 500 * (i % 8), 'y': 500 * (i // 8)} for i in range(60)]
+    body = client.post('/simulate', json=farm(layout=layout, siteDetails=True)).get_json()
+    # Compact, as the browser saves it.
+    assert len(json.dumps(body, separators=(',', ':'))) < 2e6
+
+
 @pytest.mark.parametrize('spec', [V80, TABLE])
 def test_site_details_add_up(client, weather, spec):
     body = client.post('/simulate', json=farm(turbine=spec, siteDetails=True)).get_json()
     d, mwh = body['siteDetails'], body['farmAepGwh'] * 1000
-    assert np.sum(d['monthHourMwh']) == pytest.approx(mwh, rel=0.001)
-    assert np.sum(d['monthlyMwh']) / 3 == pytest.approx(mwh, rel=0.001)
-    assert np.allclose(np.sum(d['dirByMonthPct'], axis=1), 100, atol=0.1)
+    assert energy(d['farm']) == pytest.approx(mwh, rel=0.001)
+    assert np.sum(d['farm']['monthlyMwh']) / 3 == pytest.approx(mwh, rel=0.001)
+    assert d['turbines'] == [] and max(d['farm']['lossPct']) == 0
+    wind = d['wind']
+    assert np.allclose(np.sum(wind['rosePct'], axis=(1, 2)), 100, atol=0.3)
+    assert sum(wind['yearRosePct']) == pytest.approx(100, abs=0.1)
+    low, mean, high = (np.array(wind[k]) for k in ('hourLowWs', 'hourWs', 'hourHighWs'))
+    assert mean.shape == (12, 24) and (low < mean).all() and (mean < high).all()
     assert sum(d['duration'][k] for k in ('calmHours', 'stormHours', 'partHours', 'fullHours')) == pytest.approx(8760, abs=2)
     assert d['duration']['powerKw'] == sorted(d['duration']['powerKw'], reverse=True)
     assert 0.9 < d['energyScale'] < 1.1
-    assert [len(y['ws']) for y in d['daily']] == [365] * 3
+    assert [len(y['ws']) for y in d['wind']['daily']] == [365] * 3
     chosen = [c for c in d['comparison'] if c['chosen']]
     assert len(chosen) == 1 and chosen[0]['aepGwh'] == pytest.approx(body['farmAepGwh'], abs=0.001)
     assert len(d['comparison']) == len(PRESETS) + (spec is not V80)
@@ -266,6 +330,6 @@ def test_hours_are_solar_time(client, weather, monkeypatch, lon, hour):
     table = pd.DataFrame({'ws': np.where(noon, 12.0, 0.0), 'wd': np.where(idx.hour % 2, 350.0, 10.0)}, index=idx)
     monkeypatch.setattr(site_details, 'hourly_wind', lambda *a, **k: (table.copy(), None, 1.225))
     d = client.post('/simulate', json=farm(lon=lon, siteDetails=True)).get_json()['siteDetails']
-    by_hour = np.sum(d['monthHourMwh'], axis=0)
+    by_hour = np.sum(d['farm']['hourKw'], axis=0)
     assert by_hour[hour] > 0 and by_hour[hour] == pytest.approx(by_hour.sum())
-    assert all(w < 5 or w > 355 for y in d['daily'] for w in y['wd'])  # not 180
+    assert all(w < 5 or w > 355 for y in d['wind']['daily'] for w in y['wd'])  # not 180

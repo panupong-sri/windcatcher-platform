@@ -19,11 +19,6 @@ export type WindResource = {
   /** Mean at hub height, kg/m³. */
   airDensity: number;
   sectors: WindSector[];
-  timeseries: {
-    timeDays: number[];
-    ws: number[];
-    wd: number[];
-  };
 };
 
 export type TurbineSpec = {
@@ -94,19 +89,13 @@ export type PerTurbineResult = {
   wakeLossPct: number;
 };
 
+export type DirectionEnergy = { wdDeg: number; aepGwh: number; lostGwh: number };
+
 export type PowerHeatmap = {
   wdDeg: number[];
   wsMs: number[];
   /** [turbineIdx][wdIdx][wsIdx] power, kW. */
   perTurbineKw: number[][][];
-};
-
-export type SimTimeseries = {
-  timeDays: number[];
-  wsAmbient: number[];
-  wdAmbient: number[];
-  /** [turbineIdx][t] power, kW. */
-  perTurbineKw: number[][];
 };
 
 /** Mirrors backend POST /simulate response. Used for both the
@@ -116,10 +105,13 @@ export type SimulateResponse = {
   farmAepNoWakeGwh: number;
   wakeLossPct: number;
   perTurbine: PerTurbineResult[];
-  aepByWd: { wdDeg: number; aepGwh: number }[];
+  /** Every 5 degrees, with the energy wakes take. */
+  aepByWd: DirectionEnergy[];
   aepByWs: { wsMs: number; aepGwh: number }[];
   powerHeatmap: PowerHeatmap;
-  timeseries: SimTimeseries;
+  /** Outline around the turbines plus the setback, inside a drawn site. */
+  landKm2: number;
+  setbackM: number;
   wakeModel: string;
   turbineIntensity: number;
   resource: WindResource;
@@ -127,31 +119,58 @@ export type SimulateResponse = {
   siteDetails?: SiteDetails;
 };
 
-/** When one turbine makes its energy. Months count from 0, hours are local
- * solar time. MWh add up to the yearly energy in an average year; daily power
- * and the duration curve are the plain hours. */
+/** The real hours of several years. Months count from 0, hours are local solar
+ * time. Average hours and MWh are scaled so an average year equals the yearly
+ * energy; daily power and the duration curve are the plain hours. */
 export type SiteDetails = {
   years: number[];
   utcOffsetH: number;
   /** Yearly energy from the Weibull fit over that of the real hours. */
   energyScale: number;
-  /** [month][hour], average year. */
-  monthHourMwh: number[][];
+  wind: WindYear;
+  farm: PowerYear;
+  /** Each turbine; empty when there is only one. */
+  turbines: PowerYear[];
+  /** Only for a single turbine. */
+  duration?: Duration;
+  comparison?: TurbineAtSite[];
+};
+
+export type WindYear = {
+  /** One entry per year, one value per day. */
+  daily: { ws: (number | null)[]; wd: (number | null)[] }[];
+  /** Upper ends of the speed bands, m/s. The last band has none. */
+  speedBands: number[];
+  /** [month][16 directions from north][speed band], % of the month's hours. */
+  rosePct: number[][][];
+  /** The same over all months and speeds. */
+  yearRosePct: number[];
+  /** [month][hour], m/s: mean, and the speeds 10% and 90% of hours stay under. */
+  hourWs: (number | null)[][];
+  hourLowWs: (number | null)[][];
+  hourHighWs: (number | null)[][];
+  yearHourWs: (number | null)[];
+};
+
+/** When one turbine, or the whole farm, makes its energy. */
+export type PowerYear = {
+  /** [month][hour], average kW. */
+  hourKw: number[][];
   /** [year][month] */
   monthlyMwh: number[][];
-  /** [month][16 directions from north], % of the month's hours. */
-  dirByMonthPct: number[][];
-  /** One entry per year, one value per day. */
-  daily: { ws: (number | null)[]; wd: (number | null)[]; powerKw: (number | null)[] }[];
-  duration: {
-    /** Power reached for at least 0, 1, … 100% of the time. */
-    powerKw: number[];
-    calmHours: number;
-    stormHours: number;
-    partHours: number;
-    fullHours: number;
-  };
-  comparison: TurbineAtSite[];
+  /** Energy lost to wakes in each month, %. */
+  lossPct: number[];
+  /** [year][day] */
+  dailyKw: (number | null)[][];
+};
+
+export type Duration = {
+  /** Power reached for at least 0, 1, … 100% of the time. */
+  powerKw: number[];
+  calmHours: number;
+  stormHours: number;
+  partHours: number;
+  fullHours: number;
 };
 
 export type TurbineAtSite = {
@@ -172,6 +191,9 @@ export type SimulateParams = {
   layout: LayoutPoint[];
   wakeModel: string;
   siteDetails?: boolean;
+  /** Setback around the turbines in tip heights, and the drawn site. Both only for the land used. */
+  setbackTips?: number;
+  boundary?: LayoutPoint[];
 };
 
 /** Mirrors backend POST /flow-map response — a horizontal wake
@@ -181,6 +203,8 @@ export type FlowMapResponse = {
   yGrid: number[];
   wsEff: number[][];
   turbines: { id: number; x: number; y: number }[];
+  farmPowerKw: number;
+  wakeLossPct: number;
   ws: number;
   wd: number;
   height: number;
@@ -276,6 +300,20 @@ export type OptimizerCase = {
   boundary?: LayoutPoint[];
 };
 export type TurbineSearchParams = OptimizerCase & { targetMw: number };
+
+/** Mirrors backend POST /optimize/limit: the most turbines of one model the drawn site holds. */
+export type SiteLimit = {
+  /** At the closest spacing, whatever the wakes; 60 can mean more. */
+  fits: number;
+  /** Under the wake loss limit that was asked for. */
+  count: number;
+  mw: number;
+  ratedKw: number;
+  lossPct: number;
+  /** Lowest loss found for other numbers of turbines, fewest first. */
+  tried: { count: number; lossPct: number }[];
+};
+export type SiteLimitParams = OptimizerCase & { lossLimit: number };
 
 /** Mirrors backend POST /optimize/spacing. */
 export type SpacingStudy = {

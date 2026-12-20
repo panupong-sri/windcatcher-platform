@@ -35,8 +35,8 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           </li>
           <li>
             <strong className="text-ink-900">Wind Farm Design</strong> — let the page find the best turbine
-            and layout for a size in MW, or place turbines yourself. Choose a wake deficit model, and simulate the whole farm — AEP, per-turbine
-            wake loss, and an interactive wake heatmap. The last step shows the same wake physics as a
+            and layout for a size in MW, or place turbines yourself. Choose a wake deficit model, and simulate the whole farm — yearly energy, when
+            in the year it comes, and what wakes cost each turbine. The last step shows the same wake physics as a
             3D flow field around the farm.
           </li>
         </ol>
@@ -44,8 +44,8 @@ export const WIKI_ARTICLES: WikiArticle[] = [
         <WikiRefTable
           head={["Tab", "Input", "Output"]}
           rows={[
-            ["Single Turbine", "Location, hub height, turbine model", "Wind rose, Weibull fit, annual energy, capacity factor"],
-            ["Wind Farm Design", "Farm size in MW or your own layout, site point or outline, wake model", "Recommended turbine and layout, sensitivity charts, farm AEP, per-turbine wake loss, wake heatmap, 3D wake volume with streaks and section planes"],
+            ["Single Turbine", "Location, hub height, turbine model", "Wind rose, Weibull fit, annual energy, capacity factor, wind and power through the year, other turbines at the site"],
+            ["Wind Farm Design", "Farm size in MW or your own layout, site point or outline, wake model", "Recommended turbine and layout, sensitivity charts, farm AEP, wind and power through the year, wake loss by turbine, month and direction, wake map, 3D wake volume with streaks and section planes"],
           ]}
         />
       </>
@@ -107,6 +107,17 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           (10%) that you can override — clearly an assumption, not a measurement, and one of the bigger
           sources of uncertainty in the wake simulation.
         </WikiCallout>
+        <h3 className="mb-1 mt-4 font-heading text-base font-semibold text-ink-900">Reading the year</h3>
+        <p className="text-sm text-ink-600">
+          After a calculation, both design pages show every day of 2021 to 2023 as a clock: one spoke per day, longer for
+          more wind. Turn its hand to choose a month. The rose beside it shows where that month&rsquo;s wind came from, and
+          the dashed outline is the whole year. In the roses the <em>area</em> of a petal is its share, not its length, so a
+          petal twice as long stands for four times as much.
+        </p>
+        <p className="mt-2 text-sm text-ink-600">
+          The average day comes with a band that holds 8 of every 10 hours. A wide band means the wind is hard to predict
+          from the hour alone. Hours are local solar time, so the sun is highest at about 12:00.
+        </p>
       </>
     ),
   },
@@ -196,7 +207,7 @@ export const WIKI_ARTICLES: WikiArticle[] = [
 
         <h3 className="mb-1 mt-4 font-heading text-base font-semibold text-ink-900">The wake map</h3>
         <p className="text-sm text-ink-600">
-          The Wind Farm Design tab&rsquo;s heatmap shows effective wind speed across the whole site for
+          The wake map in Wind Farm Design shows effective wind speed across the whole site for
           a chosen wind direction and speed — this is the same deficit calculation, evaluated on a grid
           instead of just at turbine hub locations, so you can see the wake &ldquo;shadow&rdquo; stretching
           downwind of each machine.
@@ -241,6 +252,17 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           Computed both for the whole farm and per turbine — a turbine deep inside a farm, frequently
           downwind of others, shows a much higher wake loss than one on the upwind edge. This is the
           single most useful number for judging whether a layout is packed too tightly.
+        </p>
+        <p className="mt-2 text-sm text-ink-600">
+          It also changes through the year. Turbines in a line shelter each other only when the wind blows along that
+          line, and wakes cost most in medium wind: in strong wind even a slowed turbine still reaches full power. Wind
+          Farm Design therefore shows the loss by month and by wind direction.
+        </p>
+        <h3 className="mb-1 mt-4 font-heading text-base font-semibold text-ink-900">Power hour by hour</h3>
+        <p className="text-sm text-ink-600">
+          The yearly energy comes from the smooth Weibull curve. To show when it comes, the page also works out the power
+          of every turbine in each real hour of three years, wakes included. The two totals differ a little, so the
+          monthly figures are scaled to match the yearly energy. Daily power is left as it is.
         </p>
         <WikiCallout variant="info">
           Typical wake losses for a well-spaced onshore farm run 5–15% of the no-wake AEP; tightly packed
@@ -306,15 +328,28 @@ export const WIKI_ARTICLES: WikiArticle[] = [
             ["Layout type", "Square, staggered, two stretched grids with rows 1.5 and 2 times further apart, and a single row"],
             ["Spacing", "3D to 10D in steps of 0.5D. It is the side of the square of land each turbine gets"],
             ["Angle, open land", "Every degree"],
-            ["Angle, drawn site", "Every 15° (30° for more than 30 turbines), then finer around the best"],
+            ["Angle, drawn site", "Every 5°. A quick formula ranks them, and the wake model decides between the best five"],
             ["Position, drawn site", "The grid is shifted, and if too many turbines fit, those furthest from the middle are dropped"],
           ]}
         />
         <H3>Land used</H3>
         <P>
           Land is the outline around the outer turbines plus a setback, 1.1 times the tip height unless you change it.
-          In a drawn site it is cut at the site&rsquo;s edge. A single row scores very well on this measure but can be
+          In a drawn site it is cut at the site&rsquo;s edge. The results show the same number for the layout you
+          simulate. Most of this land stays free for farming: foundations and roads take only a small part. A single row scores very well on this measure but can be
           kilometres long, so on open land the longest side may be at most 3 times the shortest.
+        </P>
+        <H3>How many MW a site can hold</H3>
+        <P>
+          On a drawn site you can leave the farm size blank. There is no single most: turbines can stand 3D apart, but
+          so close they lose a lot of energy to each other. The page therefore looks for the largest farm that stays
+          under your wake loss limit, for each turbine. It then recommends the one that makes the most energy a year,
+          or the cheaper power if two come within 2%. The turbine with the most MW is not always the same one.
+        </P>
+        <P>
+          If you do give a size, the page still says how much the site could hold. Read it as &ldquo;about&rdquo;:
+          loss does not rise evenly with the number of turbines, so the answer can be one turbine off. Roads, houses,
+          noise and the grid connection usually lower it further. The page stops at 60 turbines.
         </P>
         <H3>Reading the distances</H3>
         <P>

@@ -1,6 +1,9 @@
+import numpy as np
+
 from flask import Blueprint, jsonify
 
 from app.api import inputs
+from app.services.farm_optimizer import land_used_km2
 from app.services.wind_resource import get_wind_resource
 from app.services.wind_turbines import build_turbine_from_spec
 from app.services.pywake_calc import run_simulation, compute_flow_map, compute_flow_volume
@@ -39,12 +42,18 @@ def _wind(body):
 @bp.route('/simulate', methods=['POST'])
 def simulate():
     body, load = _read_farm()
+    setback = inputs.setback(body, build_turbine_from_spec(body['turbine'])[1])
+    corners = inputs.boundary(body)
     args, options = load()
     result = run_simulation(*args, **options)
     result['resource'] = args[0]
+    result['setbackM'] = round(setback, 1)
+    result['landKm2'] = land_used_km2(np.array([[p['x'], p['y']] for p in args[2]]), setback, corners)
     if body.get('siteDetails') is True:
         lat, lon, years = inputs.site(body)
-        result['siteDetails'] = site_details(lat, lon, years, args[0], body['turbine'])
+        result['siteDetails'] = site_details(
+            lat, lon, years, args[0], body['turbine'], args[2], args[3], options['ti'],
+            [t['aepGwh'] for t in result['perTurbine']])
     return jsonify(result)
 
 

@@ -55,6 +55,18 @@ def test_land():
     assert fo.land_m2(square, 100, half) == pytest.approx(fo.land_m2(square, 100) / 2, rel=0.02)
 
 
+def test_the_results_use_the_same_land(client, weather):  # noqa: F811
+    site = corners()
+    for extra in ({}, {'boundary': site, 'setbackTips': 2}):
+        option = ask(client, **extra).get_json()['options'][0]
+        sim = client.post('/simulate', json=farm(layout=option['layout'], **extra)).get_json()
+        assert sim['landKm2'] == pytest.approx(option['landKm2'], rel=0.01)
+    # One turbine outside the site: nothing is cut away.
+    alone = client.post('/simulate', json=farm(layout=[{'x': 1e4, 'y': 1e4}], boundary=site)).get_json()
+    assert alone['landKm2'] == pytest.approx(np.pi * alone['setbackM'] ** 2 / 1e6, abs=1e-4)
+    assert client.post('/simulate', json=farm(setbackTips=11)).status_code == 400
+
+
 def test_blocks_keep_their_land_and_distance():
     for pattern in fo.PATTERNS:
         xy = fo.block(pattern, 6, 12)
@@ -197,3 +209,42 @@ def test_check_with_every_model(client, weather):  # noqa: F811
     assert set(body) == {'NOJ', 'Bastankhah', 'GCL', 'IEA37Gaussian'} and min(body.values()) > 1
     sim = client.post('/simulate', json=farm(layout=row, wakeModel='GCL')).get_json()
     assert body['GCL'] == pytest.approx(sim['wakeLossPct'], abs=0.02)
+
+
+# --- what a drawn site can hold ---
+
+NARROW = [(0, 0), (4000, 0), (4000, 900), (0, 900)]
+ELL = [(0, 0), (2600, 0), (2600, 900), (900, 900), (900, 2600), (0, 2600)]
+
+
+@pytest.mark.parametrize('site', [SITE, NARROW, ELL])
+def test_the_most_matches_the_full_search(client, weather, site):
+    found = post(client, 'limit', boundary=corners(site), lossLimit=8).get_json()
+    assert 0 < found['count'] <= found['fits'] <= 60
+    assert found['lossPct'] <= 8 and found['mw'] == found['count'] * 2
+    assert [t['count'] for t in found['tried']] == sorted({t['count'] for t in found['tried']})
+
+    def full(count):
+        options = ask(client, boundary=corners(site), targetMw=count * 2).get_json()['options']
+        return min((o['lossPct'] for o in options), default=None)
+    assert full(found['count']) <= 8 + 0.01
+    beyond = full(found['count'] + 2)
+    assert beyond is None or beyond > 8
+
+
+def test_a_higher_limit_never_holds_fewer(client, weather):
+    counts = [post(client, 'limit', boundary=corners(), lossLimit=v).get_json()['count'] for v in (2, 5, 8, 12, 30)]
+    assert counts == sorted(counts)
+
+
+def test_the_most_on_tiny_and_huge_land(client, weather):
+    tiny = post(client, 'limit', boundary=corners([(0, 0), (200, 0), (200, 200), (0, 200)]), lossLimit=8).get_json()
+    assert (tiny['fits'], tiny['count'], tiny['mw'], tiny['tried']) == (0, 0, 0, [])
+    huge = post(client, 'limit', boundary=corners(SITE * 8), lossLimit=12).get_json()
+    assert huge['count'] == 60
+
+
+def test_the_most_needs_a_site_and_a_limit(client, weather):
+    assert post(client, 'limit', lossLimit=8).status_code == 400
+    for bad in (None, 0, 31, 'x'):
+        assert post(client, 'limit', boundary=corners(), lossLimit=bad).status_code == 400

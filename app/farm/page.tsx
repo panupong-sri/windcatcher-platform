@@ -28,12 +28,14 @@ const DESIGN_MODES: { key: DesignMode; label: string; text: string }[] = [
 ];
 
 export default function WindFarmDesignPage() {
-  const { location, years, ti, turbineSelection, turbineDetail, farm, farmResult, selectedFarmTurbineId, setTi, setTurbine, setFarm, setFarmResult, setSelectedFarmTurbineId, designMode, setDesignMode, applied, siteMode, corners } =
+  const { location, years, ti, turbineSelection, turbineDetail, farm, farmResult, selectedFarmTurbineId, setTi, setTurbine, setFarm, setFarmResult, setSelectedFarmTurbineId, designMode, setDesignMode, applied, siteMode, corners, goal } =
     useWindCatcherStore();
 
   const [changingTurbine, setChangingTurbine] = useState(false);
   const [simLoading, setSimLoading] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
+  const drawn = siteMode === "polygon" && corners.length >= 3 && location;
+  const boundary = useMemo(() => (drawn ? toMetres(corners, drawn) : undefined), [corners, drawn]);
 
   async function handleSimulate() {
     if (!location) return setSimError("Choose a location in Step 1 first.");
@@ -51,12 +53,17 @@ export default function WindFarmDesignPage() {
         turbine: turbineSelection,
         layout: farm.layout,
         wakeModel: farm.wakeModel,
+        siteDetails: true,
+        setbackTips: goal.setbackTips,
+        boundary,
       });
       const now = useWindCatcherStore.getState();
       if (
         now.location !== location ||
         now.turbineSelection !== turbineSelection ||
         now.ti !== ti ||
+        now.siteMode !== siteMode ||
+        now.goal.setbackTips !== goal.setbackTips ||
         now.farm.layout !== farm.layout ||
         now.farm.wakeModel !== farm.wakeModel
       ) {
@@ -75,11 +82,9 @@ export default function WindFarmDesignPage() {
   const designs = useDesigns();
   /** Number of the layout step; the optimizer adds two before it. */
   const first = finding ? 5 : 3;
-  const drawn = siteMode === "polygon" && corners.length >= 3 && location;
-  const boundary = useMemo(() => (drawn ? toMetres(corners, drawn) : undefined), [corners, drawn]);
   // Drawn on the map: the layout in use, else the one being looked at.
   const onMap = !finding || applied ? farm.layout : designs?.viewed?.option?.layout;
-  const ready = location && turbineSelection && turbineDetail && farmResult;
+  const ready = location && turbineSelection && turbineDetail && farmResult?.siteDetails;
 
   return (
     <div className="space-y-12">
@@ -201,20 +206,17 @@ export default function WindFarmDesignPage() {
       <StepSection
         n={first + 2}
         title="Review the results"
-        hint="Yearly energy and wake loss for the farm and each turbine. Click a turbine to inspect it."
+        hint="What the farm makes, when it makes it, and what wakes cost. Click a turbine to see its own year."
       >
         {ready ? (
           <FarmResultsDashboard
+            key={`${farmResult.farmAepGwh} ${farmResult.perTurbine.length}`}
             result={farmResult}
+            details={farmResult.siteDetails!}
             selectedTurbineId={selectedFarmTurbineId}
             onSelectTurbine={setSelectedFarmTurbineId}
-            diameterM={turbineDetail.spec.rotorDiameterM}
-            location={location}
-            years={years}
-            ti={ti}
-            turbine={turbineSelection}
-            layout={farm.layout}
-            wakeModel={farm.wakeModel}
+            spec={turbineDetail.spec}
+            farm={{ location, years, ti, turbine: turbineSelection, layout: farm.layout, wakeModel: farm.wakeModel }}
           />
         ) : (
           <StepPlaceholder>{`Simulate the farm in Step ${first + 1} to see the results.`}</StepPlaceholder>

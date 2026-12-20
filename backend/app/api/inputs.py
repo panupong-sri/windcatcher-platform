@@ -166,3 +166,9 @@ def _crosses_itself(corners):
             if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
                 return True
     return False
+
+
+def setback(body, spec):
+    """Metres to keep around the turbines, sent in tip heights (hub plus blade)."""
+    tips = number(body, 'setbackTips', 'Setback', 0, 10, default=1.1)
+    return tips * (spec['hubHeightM'] + spec['rotorDiameterM'] / 2)

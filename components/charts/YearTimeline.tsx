@@ -4,9 +4,9 @@ import { useState } from "react";
 import { bearing, useWidth } from "@/components/atlas/ui";
 import { hoverEnd } from "@/lib/pointer";
 import { dateOf, dateText, MONTHS } from "@/lib/siteInsight";
-import type { SiteDetails } from "@/lib/types";
-import { cn } from "@/lib/utils";
-import { ChartCard, INK, Readout, ticksTo } from "./chartKit";
+import type { PowerYear, WindYear } from "@/lib/types";
+import type { Picked } from "@/lib/yearPick";
+import { ChartCard, Choices, INK, Readout, ticksTo } from "./chartKit";
 
 const PLOT = 84;
 const GAP = 30;
@@ -17,9 +17,10 @@ type Days = (number | null)[];
 const highest = (all: Days[]) => Math.max(...all.flat().map((v) => v ?? 0));
 
 /** Daily wind speed, direction and power of one year, on one date axis. */
-export function YearTimeline({ daily, years }: Pick<SiteDetails, "daily" | "years">) {
+export function YearTimeline({ wind, power, years, picked, name }: { wind: WindYear; power: PowerYear; years: number[]; picked: Picked; /** Whose power, when there is a choice. */ name?: string }) {
+  const daily = wind.daily.map((d, i) => ({ ...d, powerKw: power.dailyKw[i] }));
   const [ref, width] = useWidth(900);
-  const [pick, setPick] = useState(years.length - 1);
+  const { index: pick, setYear } = picked;
   const [day, setDay] = useState<number | null>(null);
   const year = years[pick];
   const { ws, wd, powerKw } = daily[pick];
@@ -29,11 +30,11 @@ export function YearTimeline({ daily, years }: Pick<SiteDetails, "daily" | "year
 
   // The same scale for every year, so switching shows the real difference.
   const speed = ticksTo(highest(daily.map((d) => d.ws)), 3);
-  const power = ticksTo(highest(daily.map((d) => d.powerKw)), 3);
+  const output = ticksTo(highest(daily.map((d) => d.powerKw)), 3);
   const panels = [
     { title: "Wind speed, m/s", ticks: speed.map((v) => ({ v, label: `${v}` })) },
     { title: "Wind direction (where it comes from)", ticks: COMPASS.map((label, i) => ({ v: i * 90, label })) },
-    { title: "Power, kW", ticks: power.map((v) => ({ v, label: v.toLocaleString("en") })) },
+    { title: `Power, kW${name ? ` (${name})` : ""}`, ticks: output.map((v) => ({ v, label: v.toLocaleString("en") })) },
   ].map((p, i) => ({ ...p, top: M.top + i * (PLOT + GAP) }));
   const y = (panel: number, v: number) => panels[panel].top + (1 - v / panels[panel].ticks[panels[panel].ticks.length - 1].v) * PLOT;
   const height = panels[2].top + PLOT + M.bottom;
@@ -64,19 +65,7 @@ export function YearTimeline({ daily, years }: Pick<SiteDetails, "daily" | "year
       title={`The year day by day: ${year}`}
       hint="Average of each day at hub height. All years use the same scale."
       action={
-        <div className="flex gap-1.5" role="group" aria-label="Year">
-          {years.map((v, i) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={i === pick}
-              onClick={() => setPick(i)}
-              className={cn("border px-2 py-0.5 font-mono text-[11px]", i === pick ? "border-wind-500 bg-wind-50 text-wind-700" : "border-paper-200 text-ink-600")}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
+        <Choices label="Year" options={years.map(String)} value={pick} onChange={setYear} />
       }
     >
       <div ref={ref}>

@@ -4,17 +4,22 @@ import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-/** Number box that only passes on numbers within its range. */
+/** Number box that only passes on numbers within its range, or null when `blank` text allows it to be empty. */
 export function NumberField({
-  label, hint, value, min, max, step = 1, onChange,
+  label, hint, value, min, max, step = 1, blank, onChange, onBlank,
 }: {
-  label: string; hint?: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void;
+  label: string; hint?: string; value: number | null; min: number; max: number; step?: number; onChange: (v: number) => void;
+  /** Shown in the empty box. */
+  blank?: string;
+  /** Makes an empty box a valid answer. */
+  onBlank?: () => void;
 }) {
   const id = useId();
   // What is being typed, while it differs from the value in use.
   const [draft, setDraft] = useState<string | null>(null);
   const valid = (text: string) => text.trim() !== "" && Number(text) >= min && Number(text) <= max;
-  const bad = draft !== null && !valid(draft);
+  const empty = (text: string) => onBlank !== undefined && text.trim() === "";
+  const bad = draft !== null && !valid(draft) && !empty(draft);
   return (
     <div>
       <Label htmlFor={id} className="mb-1 text-xs font-normal">
@@ -26,11 +31,14 @@ export function NumberField({
         min={min}
         max={max}
         step={step}
-        value={draft ?? value}
+        placeholder={blank}
+        value={draft ?? value ?? ""}
         aria-invalid={bad}
         aria-describedby={`${id}-hint`}
         onChange={(e) => {
           setDraft(e.target.value);
+          // A browser also reports unfinished text such as "-" as empty.
+          if (empty(e.target.value) && !e.target.validity.badInput) return value !== null && onBlank!();
           if (valid(e.target.value) && Number(e.target.value) !== value) onChange(Number(e.target.value));
         }}
         onBlur={() => setDraft(null)}

@@ -6,13 +6,14 @@ import { hoverEnd } from "@/lib/pointer";
 import { energyText, MONTHS, monthStats } from "@/lib/siteInsight";
 import { ChartCard, INK, Readout, ticksTo } from "./chartKit";
 
-const H = 216;
 const M = { top: 8, right: 4, bottom: 20, left: 44 };
 
 /** Average month as a bar, with the lowest and highest year as a line on it. */
-export function MonthlyEnergyChart({ monthlyMwh, years }: { monthlyMwh: number[][]; years: number[] }) {
+export function MonthlyEnergyChart({ monthlyMwh, years, month, onMonth }: { monthlyMwh: number[][]; years: number[]; month: number; onMonth: (m: number) => void }) {
   const [ref, width] = useWidth(480);
   const [at, setAt] = useState<number | null>(null);
+  // Level with the hills beside it.
+  const H = width > 440 ? 380 : 216;
   const stats = monthStats(monthlyMwh);
   // Small turbines read better in kWh.
   const kwh = Math.max(...stats.map((s) => s.high)) < 1;
@@ -22,7 +23,8 @@ export function MonthlyEnergyChart({ monthlyMwh, years }: { monthlyMwh: number[]
   const y = (v: number) => M.top + (1 - (v * k) / top) * H;
   const slot = (width - M.left - M.right) / 12;
   const bar = Math.min(24, slot * 0.62);
-  const totals = monthlyMwh.map((row, i) => `${years[i]}: ${energyText(row.reduce((a, b) => a + b, 0))}`).join(" · ");
+  const sums = monthlyMwh.map((row) => row.reduce((a, b) => a + b, 0));
+  const totals = sums.map((v, i) => `${years[i]}: ${energyText(v, Math.max(...sums))}`).join(" · ");
 
   return (
     <ChartCard title="Energy by month" hint={`Bars: average of ${years[0]}–${years[years.length - 1]}. Lines: from the lowest to the highest of those years.`}>
@@ -48,14 +50,14 @@ export function MonthlyEnergyChart({ monthlyMwh, years }: { monthlyMwh: number[]
             const h = y(0) - y(s.mean);
             const r = Math.min(4, h);
             return (
-              <g key={m} onPointerEnter={() => setAt(m)} onPointerDown={() => setAt(m)}>
-                <rect x={x - slot / 2} y={M.top} width={slot} height={H + M.bottom} fill={at === m ? INK.grid : "transparent"} fillOpacity={0.6} />
+              <g key={m} onPointerEnter={() => setAt(m)} onPointerDown={() => setAt(m)} onClick={() => onMonth(m)} className="cursor-pointer">
+                <rect x={x - slot / 2} y={M.top} width={slot} height={H + M.bottom} fill={m === month ? "#fdf0dc" : at === m ? INK.grid : "transparent"} />
                 <path d={`M${x - bar / 2},${y(0)}v${-(h - r)}q0,${-r} ${r},${-r}h${bar - 2 * r}q${r},0 ${r},${r}v${h - r}Z`} fill={INK.wind} />
                 <line x1={x} x2={x} y1={y(s.low)} y2={y(s.high)} stroke={INK.strong} strokeWidth={1.5} />
                 {[s.low, s.high].map((v, i) => (
                   <line key={i} x1={x - 3.5} x2={x + 3.5} y1={y(v)} y2={y(v)} stroke={INK.strong} strokeWidth={1.5} />
                 ))}
-                <text x={x} y={M.top + H + 14} textAnchor="middle" fontSize={10} fill={INK.text}>
+                <text x={x} y={M.top + H + 14} textAnchor="middle" fontSize={10} fontWeight={m === month ? 700 : 400} fill={m === month ? INK.strong : INK.text}>
                   {slot < 28 ? MONTHS[m][0] : MONTHS[m].slice(0, 3)}
                 </text>
               </g>
@@ -69,8 +71,8 @@ export function MonthlyEnergyChart({ monthlyMwh, years }: { monthlyMwh: number[]
           `Whole years: ${totals}`
         ) : (
           <>
-            {MONTHS[at]}: <strong className="text-ink-900">{energyText(stats[at].mean)}</strong>
-            {` (${monthlyMwh.map((row, i) => `${years[i]}: ${energyText(row[at])}`).join(" · ")})`}
+            {MONTHS[at]}: <strong className="text-ink-900">{energyText(stats[at].mean, stats[at].high)}</strong>
+            {` (${monthlyMwh.map((row, i) => `${years[i]}: ${energyText(row[at], stats[at].high)}`).join(" · ")})`}
           </>
         )}
       </Readout>

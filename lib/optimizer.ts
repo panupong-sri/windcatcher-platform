@@ -4,10 +4,11 @@
 import { costFactor, DEFAULT_COSTS } from "./atlas/lcoe";
 import { buildCost, STUDIED } from "./atlas/turbineCost";
 import { distanceText } from "./distances";
-import type { LayoutOption, LayoutPattern, SpacingStudy, TurbineSearch, TurbineSelection, TurbineSpec, WindClass } from "./types";
+import type { LayoutOption, LayoutPattern, SiteLimit, SpacingStudy, TurbineSearch, TurbineSelection, TurbineSpec, WindClass } from "./types";
 
 export type Goal = {
-  targetMw: number;
+  /** Null on a drawn site means the most it can hold. */
+  targetMw: number | null;
   /** Most wake loss accepted, %. */
   lossLimit: number;
   /** Distance to the site edge, in tip heights. */
@@ -23,7 +24,7 @@ export type Goal = {
   life: number;
 };
 
-export const DEFAULT_GOAL: Goal = {
+export const DEFAULT_GOAL: Goal & { targetMw: number } = {
   targetMw: 30,
   lossLimit: 8,
   setbackTips: 1.1,
@@ -36,7 +37,11 @@ export const DEFAULT_GOAL: Goal = {
 };
 
 export type Entry = { id: string; label: string; selection: TurbineSelection; windClass: WindClass | null };
-export type Candidate = Entry & { search: TurbineSearch };
+export type Candidate = Entry & {
+  search: TurbineSearch;
+  /** The most the drawn site holds, worked out at the wake loss limit `at`, %. */
+  limit?: SiteLimit & { at: number };
+};
 
 export const PATTERN_NAMES: Record<LayoutPattern, string> = {
   square: "Square grid",
@@ -76,7 +81,9 @@ export function allowedOptions(options: LayoutOption[], maxRatio: number, drawn:
 const least = <T>(rows: T[], value: (row: T) => number): T | null =>
   rows.reduce<T | null>((best, row) => (best === null || value(row) < value(best) ? row : best), null);
 
-export function chooseOption(options: LayoutOption[], lossLimit: number): LayoutOption | null {
+export function chooseOption(options: LayoutOption[], lossLimit: number, fill = false): LayoutOption | null {
+  // A farm that fills the site has no land to save, so it takes the most energy.
+  if (fill) return least(options, (o) => o.lossPct);
   return least(options.filter((o) => o.lossPct <= lossLimit), (o) => o.landKm2) ?? least(options, (o) => o.lossPct);
 }
 
@@ -86,11 +93,11 @@ export function capexOf(spec: TurbineSpec, average: number): number {
   return (buildCost(turbine, spec.hubHeightM) * average) / DEFAULT_COSTS.capex;
 }
 
-const mwText = (v: number) => `${Number(v.toFixed(1))} MW`;
+export const mwText = (v: number) => `${Number(v.toFixed(1)).toLocaleString("en")} MW`;
 
 function problemOf(c: Candidate, option: LayoutOption | null, goal: Goal, drawn: boolean, pinned: boolean): [Problem, string] | null {
   const { count, mw, options, mostInSite, spec, meanWs } = c.search;
-  if (Math.abs(mw / goal.targetMw - 1) > MW_OFF) return ["count", `The nearest whole number of turbines gives ${mwText(mw)}.`];
+  if (goal.targetMw !== null && Math.abs(mw / goal.targetMw - 1) > MW_OFF) return ["count", `The nearest whole number of turbines gives ${mwText(mw)}.`];
   if (mostInSite !== null)
     return ["noRoom", mostInSite ? `The site holds ${mostInSite} at most, or ${mwText((mostInSite * spec.ratedKw) / 1000)}.` : "The site is too small for even one."];
   if (!options.length) return ["tooMany", `Needs ${count} turbines. The limit is 60.`];
@@ -104,7 +111,7 @@ function problemOf(c: Candidate, option: LayoutOption | null, goal: Goal, drawn:
 
 export function design(c: Candidate, goal: Goal, drawn: boolean, pinned?: LayoutOption): Design {
   const { search } = c;
-  const option = pinned ?? chooseOption(allowedOptions(search.options, goal.maxRatio, drawn), goal.lossLimit);
+  const option = pinned ?? chooseOption(allowedOptions(search.options, goal.maxRatio, drawn), goal.lossLimit, goal.targetMw === null);
   const [problem, note] = problemOf(c, option, goal, drawn, pinned !== undefined) ?? [null, null];
   const netGwh = option ? search.count * search.oneGwh * (1 - option.lossPct / 100) : 0;
   const perKw = (netGwh * 1000) / search.mw; // kWh per kW
@@ -117,15 +124,22 @@ export function design(c: Candidate, goal: Goal, drawn: boolean, pinned?: Layout
 
 const costsOf = ({ om, rate, life }: Goal) => ({ om, rate, life });
 
-/** Usable designs first, cheapest power first; then the rest. */
+/** Usable designs first; then cheapest power first, or most energy when the farm fills the site. */
 export function rank(candidates: Candidate[], goal: Goal, drawn: boolean): Design[] {
+  const worth = goal.targetMw === null ? (d: Design) => -d.netGwh : (d: Design) => d.cost;
   return candidates
     .map((c) => design(c, goal, drawn))
-    .sort((a, b) => Number(a.problem !== null) - Number(b.problem !== null) || Number(!a.option) - Number(!b.option) || a.cost - b.cost);
+    .sort((a, b) => Number(a.problem !== null) - Number(b.problem !== null) || Number(!a.option) - Number(!b.option) || worth(a) - worth(b));
 }
 
-export function recommend(designs: Design[]): Design | null {
+/** Cheapest power, and the least land among equals. A farm that fills the site
+ * makes the most energy instead, with the cheapest power among equals. */
+export function recommend(designs: Design[], fill = false): Design | null {
   const usable = designs.filter((d) => !d.problem);
+  if (fill) {
+    const most = Math.max(0, ...usable.map((d) => d.netGwh));
+    return least(usable.filter((d) => d.netGwh * TIE >= most), (d) => d.cost);
+  }
   const cheapest = least(usable, (d) => d.cost);
   return cheapest && least(usable.filter((d) => d.cost <= cheapest.cost * TIE), (d) => d.option!.landKm2);
 }
@@ -133,11 +147,6 @@ export function recommend(designs: Design[]): Design | null {
 /** The nearest miss, when no design meets every rule. */
 export function closest(designs: Design[]): Design | null {
   return least(designs.filter((d) => d.problem === "loss" && d.option), (d) => d.option!.lossPct);
-}
-
-/** Most MW the drawn site holds at the closest spacing, over all turbines that were tried. */
-export function mostMw(designs: Design[]): number {
-  return Math.max(0, ...designs.map(({ candidate: { search } }) => ((search.mostInSite ?? 0) * search.spec.ratedKw) / 1000));
 }
 
 export const km2 = (v: number) => `${v.toFixed(v < 10 ? 2 : 1)} km²`;
@@ -162,6 +171,37 @@ const CLOSE_D = 5;
 /** Why this design won, from the numbers. */
 export function reasons(best: Design, designs: Design[], goal: Goal): string[] {
   const usable = designs.filter((d) => !d.problem);
+  const out = goal.targetMw === null ? fillReasons(best, usable, goal) : landReasons(best, usable, goal);
+  const { withinD, betweenD } = best.option!;
+  if (Math.min(withinD, betweenD ?? withinD) < CLOSE_D)
+    out.push(`Some turbines stand only ${Math.min(withinD, betweenD ?? withinD).toFixed(1)}D apart. Wakes this close also wear turbines out faster, which is not calculated here, so the maker must approve the spacing.`);
+  const { ratedKw } = best.candidate.search.spec;
+  if (ratedKw < STUDIED[0] * 1000 || ratedKw > STUDIED[1] * 1005)
+    out.push(`The cost study covers ${STUDIED[0]} to ${STUDIED[1]} MW turbines, so this turbine's cost is a rougher guess.`);
+  return out;
+}
+
+const mwOf = (d: Design) => d.candidate.search.mw;
+
+function fillReasons(best: Design, usable: Design[], goal: Goal): string[] {
+  const out: string[] = [];
+  const most = least(usable, (d) => -d.netGwh)!;
+  const next = least(usable.filter((d) => d.id !== best.id), (d) => -d.netGwh);
+  if (most.id !== best.id)
+    out.push(`It makes ${share(1 - best.netGwh / most.netGwh)} less energy than ${most.candidate.label}, but its power is ${share(1 - best.cost / most.cost)} cheaper. Energy within 2% counts as equal.`);
+  else out.push(next ? `It makes the most energy on this land. The next is ${next.candidate.label}, with ${share(1 - next.netGwh / best.netGwh)} less.` : "It is the only turbine that meets every rule.");
+  const biggest = least(usable, (d) => -mwOf(d))!;
+  if (mwOf(biggest) > mwOf(best) * 1.005)
+    out.push(`${biggest.candidate.label} gives the most MW, ${mwText(mwOf(biggest))}, but makes ${Math.round(biggest.netGwh)} GWh a year against ${Math.round(best.netGwh)}.`);
+  out.push(
+    isCapped(best.candidate.search.count)
+      ? `This page stops at ${MAX_TURBINES} turbines, so the site may hold more than ${mwText(mwOf(best))}.`
+      : `About ${mwText(mwOf(best))} is the most this turbine gives here with at most ${goal.lossLimit}% wake loss. This layout loses ${best.option!.lossPct.toFixed(1)}%.`,
+  );
+  return out;
+}
+
+function landReasons(best: Design, usable: Design[], goal: Goal): string[] {
   const cheapest = least(usable, (d) => d.cost)!;
   const out: string[] = [];
   if (cheapest.id !== best.id) {
@@ -185,13 +225,93 @@ export function reasons(best: Design, designs: Design[], goal: Goal): string[] {
       ? `This layout is the smallest that keeps the wake loss under ${goal.lossLimit}%: it loses ${loses}.`
       : `It loses only ${loses} to wakes. Turbines must stand at least 3 rotor diameters apart, so a higher loss limit would not save land.`,
   );
-  const { withinD, betweenD } = best.option!;
-  if (Math.min(withinD, betweenD ?? withinD) < CLOSE_D)
-    out.push(`Some turbines stand only ${Math.min(withinD, betweenD ?? withinD).toFixed(1)}D apart. Wakes this close also wear turbines out faster, which is not calculated here, so the maker must approve the spacing.`);
-  const { ratedKw } = best.candidate.search.spec;
-  if (ratedKw < STUDIED[0] * 1000 || ratedKw > STUDIED[1] * 1005)
-    out.push(`The cost study covers ${STUDIED[0]} to ${STUDIED[1]} MW turbines, so this turbine's cost is a rougher guess.`);
   return out;
+}
+
+// --- what the drawn site can hold ------------------------------------------
+
+/** The page's limit, set by the API. */
+export const MAX_TURBINES = 60;
+export const isCapped = (count: number) => count >= MAX_TURBINES;
+
+/** About how many turbines stay under a wake loss limit, from the numbers that
+ * were tried. Exact at the limit they were worked out for. */
+export function countUnder({ tried }: SiteLimit, lossLimit: number): number {
+  const under = tried.filter((t) => t.lossPct <= lossLimit).at(-1);
+  if (!under) return 0;
+  const over = tried.find((t) => t.count > under.count);
+  if (!over) return under.count;
+  const part = (lossLimit - under.lossPct) / (over.lossPct - under.lossPct);
+  return Math.min(over.count - 1, under.count + Math.floor(part * (over.count - under.count)));
+}
+
+export type Most = { candidate: Candidate; count: number; mw: number; /** Energy a year after wakes. */ gwh: number };
+
+/** The farm that fills the site, by the same rule as a search with the MW left
+ * blank. Null until every turbine has been worked out. */
+export function siteMost(candidates: Candidate[], goal: Goal): { pick: Most | null; biggest: Most | null; fitsMw: number } | null {
+  if (!candidates.length || candidates.some((c) => !c.limit)) return null;
+  const usable = candidates.filter((c) => !c.windClass || c.search.meanWs <= CLASS_LIMIT[c.windClass]);
+  const farms = usable.flatMap((candidate) => {
+    const { limit, search } = candidate;
+    const count = countUnder(limit!, goal.lossLimit);
+    if (!count) return [];
+    // The loss is at most the limit; the exact one hardly changes the order.
+    const loss = limit!.tried.find((t) => t.count === count)?.lossPct ?? goal.lossLimit;
+    const perKw = (search.oneGwh * 1e6 * (1 - loss / 100)) / limit!.ratedKw;
+    const cost = costFactor({ ...DEFAULT_COSTS, ...costsOf(goal), capex: capexOf(search.spec, goal.capex) }) / perKw;
+    return [{ candidate, count, mw: (count * limit!.ratedKw) / 1000, gwh: count * search.oneGwh * (1 - loss / 100), cost }];
+  });
+  const most = Math.max(0, ...farms.map((f) => f.gwh));
+  return {
+    pick: least(farms.filter((f) => f.gwh * TIE >= most), (f) => f.cost),
+    biggest: least(farms, (f) => -f.mw),
+    fitsMw: Math.max(0, ...usable.map((c) => (c.limit!.fits * c.limit!.ratedKw) / 1000)),
+  };
+}
+
+const atMost = ({ count, mw }: Most) => (isCapped(count) ? `at least ${mwText(mw)} (this page stops at ${MAX_TURBINES} turbines)` : `about ${mwText(mw)}`);
+
+export type Advice = { text: string; /** Offer to fill the site. */ fill: boolean; /** Wake loss limit that would let the wanted MW fit, %. */ accept: number | null };
+
+/** How the wanted MW compares with what the drawn site can hold. */
+export function siteAdvice(designs: Design[], best: Design | null, goal: Goal): Advice | null {
+  const most = siteMost(designs.map((d) => d.candidate), goal);
+  if (!most || goal.targetMw === null) return null;
+  const { pick, biggest, fitsMw } = most;
+  const under = `under ${goal.lossLimit}% wake loss`;
+  const want = mwText(goal.targetMw);
+  const gwh = (m: Most) => Math.round(m.gwh);
+  if (!pick || !biggest) return { text: fitsMw ? `No turbine meets every rule on this land ${under}.` : "This land is too small for even one of these turbines with the setback in Step 2.", fill: false, accept: null };
+  const other = biggest.mw > pick.mw * 1.005 ? ` More MW is possible, ${atMost(biggest)} with ${biggest.candidate.label}, but ${gwh(biggest) < gwh(pick) ? `that makes only ${gwh(biggest)} GWh a year against ${gwh(pick)}` : "its power costs more"}.` : "";
+  const gives = Math.round(best?.netGwh ?? 0);
+  const ceiling = `${atMost(pick)} with ${pick.candidate.label}, ${under}`;
+  if (best) {
+    if (goal.targetMw < pick.mw * (1 - MW_OFF)) return { text: `Your ${want} uses part of this site. It could hold ${ceiling}.${other}`, fill: true, accept: null };
+    // Bigger generators on the same land are not always more energy.
+    if (goal.targetMw > pick.mw * (1 + MW_OFF) && gives * TIE < gwh(pick))
+      return { text: `${want} fits, but fewer MW would make more energy here: ${atMost(pick)} with ${pick.candidate.label} gives about ${gwh(pick)} GWh a year, against ${gives}.`, fill: true, accept: null };
+    return { text: `${want} is close to the most this site can hold ${under}.${other}`, fill: false, accept: null };
+  }
+  const near = closest(designs);
+  if (near) {
+    const accept = Math.ceil(near.option!.lossPct * 2) / 2;
+    return { text: `${want} fits only by losing ${near.option!.lossPct.toFixed(1)}% to wakes. This site can hold ${ceiling}.${other}`, fill: true, accept: accept <= 20 ? accept : null };
+  }
+  if (designs.some((d) => d.problem === "noRoom"))
+    return { text: `This site can't hold ${want}, even with turbines 3 rotor diameters apart. It can hold ${ceiling}.${other}`, fill: true, accept: null };
+  return { text: `No turbine here comes close to ${want} in whole turbines and meets every rule. This site can hold ${ceiling}.${other}`, fill: true, accept: null };
+}
+
+/** What a higher wake loss limit brings, for one turbine. */
+export function capacityInsight(limit: SiteLimit, lossLimit: number): string {
+  const mw = (at: number) => (countUnder(limit, at) * limit.ratedKw) / 1000;
+  const up = Math.min(20, lossLimit + 2);
+  const [now, more] = [mw(lossLimit), mw(up)];
+  if (isCapped(countUnder(limit, lossLimit))) return `At ${lossLimit}% this farm reaches the ${MAX_TURBINES} turbines this page handles, so the land may hold more.`;
+  return more > now
+    ? `Accepting ${up}% instead of ${lossLimit}% would fit about ${mwText(more - now)} more, but every turbine would make a little less.`
+    : `Accepting ${up}% instead of ${lossLimit}% would not fit another turbine.`;
 }
 
 // --- sensitivity -------------------------------------------------------------
@@ -270,7 +390,7 @@ export const LIMITS = [4, 6, 8, 10, 12];
 export type LimitRow = { limit: number; best: Design | null };
 
 /** The recommendation under other wake loss limits. */
-export const byLimit = (candidates: Candidate[], goal: Goal, drawn: boolean): LimitRow[] =>
+export const byLimit = (candidates: Candidate[], goal: Goal & { targetMw: number }, drawn: boolean): LimitRow[] =>
   LIMITS.map((limit) => ({ limit, best: recommend(rank(candidates, { ...goal, lossLimit: limit }, drawn)) }));
 
 /** Over which limits the turbine stays the one chosen at `limit`. */

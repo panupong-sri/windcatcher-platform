@@ -10,8 +10,8 @@ produce in a year, then design a wind farm and see how much energy the wakes cos
 | Page | Purpose |
 |---|---|
 | **Atlas** (home) | Where wind is strong and cheap in the world and in Thailand, why a little more wind makes much more energy, and how a farm's layout changes its wake loss |
-| **Single Turbine** | Wind rose and Weibull fit for any site, a turbine catalog or your own power curve, yearly energy and capacity factor |
-| **Wind Farm Design** | Finds the cheapest turbine and the layout with the least land for a size in MW, on open land or inside a drawn site, with charts of what spacing, layout type and angle do. Up to 60 turbines on a grid or placed by hand, four wake models, energy and wake loss per turbine, interactive wake map, and the same wakes as a 3D volume with flow streaks and section planes |
+| **Single Turbine** | Wind rose and Weibull fit for any site, a turbine catalog or your own power curve, yearly energy and capacity factor, the wind and power through the year, and how other turbines would do there |
+| **Wind Farm Design** | Finds the cheapest turbine and the layout with the least land for a size in MW, on open land or inside a drawn site, with charts of what spacing, layout type and angle do. Up to 60 turbines on a grid or placed by hand, four wake models, wind and power through three real years, wake loss by turbine, month and direction, interactive wake map, and the same wakes as a 3D volume with flow streaks and section planes |
 | **Wiki** | The physics behind each number, with interactive figures |
 
 Single Turbine and Wind Farm Design are laid out as numbered steps. The site and turbine carry over between them.
@@ -24,10 +24,10 @@ Single Turbine and Wind Farm Design are laid out as numbered steps. The site and
 Browser (Next.js, TypeScript)            API (Flask, PyWake)
   site map, forms, charts        ──────▶   /resource     ECMWF IFS weather from Open-Meteo, Weibull fit
   farm layout editor                       /turbines     catalog and custom power curves
-  3D wake rendering (three.js)             /simulate     yearly energy with wake losses
+  3D wake rendering (three.js)             /simulate     yearly energy with wake losses, and every hour of three years
   saved turbines (localStorage)            /flow-map     wind speed at one height
                                            /flow-volume  wind speed in 3D
-                                           /optimize/…   layout search, spacing study, improvement, model check
+                                           /optimize/…   layout search, site limit, spacing study, improvement, model check
 ```
 
 The API keeps no user data. Designs and custom turbines stay in the visitor's browser.
@@ -103,6 +103,8 @@ the wind roses, and tells visitors when the limit is reached.
 - Turbulence intensity is an assumption (10% unless you change it), not data for the site.
 - Energy includes wake losses only. Downtime and electrical losses are not included.
 - All turbines in a farm are the same type, on flat ground.
+- On a drawn site the farm size can be left blank. "The most" is then the largest farm under the wake loss limit, up to 60
+  turbines, found to within about one turbine.
 - The optimizer's costs are estimates by turbine size for farms on land. It ignores terrain, roads, houses, noise and grid
   connection, and the wind classes of the generic turbines are assumptions.
 

@@ -19,7 +19,7 @@ const options: ChartOptions<"bar"> = {
       padding: 10,
       callbacks: {
         title: (items) => `${items[0].label} m/s`,
-        label: (c) => ` ${Number(c.raw).toFixed(2)} GWh/yr`,
+        label: (c) => ` ${Number(c.raw).toLocaleString("en", { maximumSignificantDigits: 3 })} GWh a year`,
       },
     },
   },
@@ -27,7 +27,7 @@ const options: ChartOptions<"bar"> = {
     y: {
       beginAtZero: true,
       grid: { color: "#E9EEF5" },
-      ticks: { color: "#3C4859", font: { size: 10 }, callback: (v) => `${v} GWh` },
+      ticks: { color: "#3C4859", font: { size: 10 }, callback: (v) => `${Number(v).toLocaleString("en", { maximumSignificantDigits: 3 })} GWh` },
     },
     x: {
       grid: { display: false },
@@ -40,7 +40,7 @@ const options: ChartOptions<"bar"> = {
 export function AepByWsChart({ data }: { data: { wsMs: number; aepGwh: number }[] }) {
   return (
     <AnnotatedCard accent="wind" className="flex min-w-0 flex-col">
-      <AnnotationLabel className="mb-3 block">AEP vs. wind speed</AnnotationLabel>
+      <AnnotationLabel className="mb-3 block">Energy by wind speed</AnnotationLabel>
       <div className="relative min-h-56 flex-1">
         <Bar
           data={{

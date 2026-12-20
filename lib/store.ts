@@ -60,6 +60,8 @@ type WindCatcherState = {
   setDesignMode: (mode: DesignMode) => void;
   setGoal: (partial: Partial<Goal>) => void;
   setCandidates: (candidates: Candidate[]) => void;
+  /** Adds what the drawn site can hold to one turbine of the search. */
+  setSiteLimit: (id: string, limit: Candidate["limit"]) => void;
   applyDesign: (selection: TurbineSelection, detail: TurbineDetail, layout: LayoutPoint[]) => void;
   setViewedId: (id: string | null) => void;
   setViewedOption: (id: string, option: LayoutOption) => void;
@@ -77,6 +79,9 @@ const NO_SEARCH = { candidates: null, foundWith: null, applied: false, viewedId:
 /** Goals that only change which of the found layouts wins. */
 const CHOICE: (keyof Goal)[] = ["lossLimit", "maxRatio", "capex", "om", "rate", "life"];
 const moved = (location: Location | null) => ({ location, resource: null, singleResult: null, farmResult: null, ...NO_SEARCH });
+
+/** Open land has no most, so there the farm needs a size. */
+const sized = (goal: Goal): Goal => ({ ...goal, targetMw: goal.targetMw ?? DEFAULT_GOAL.targetMw });
 
 export const useWindCatcherStore = create<WindCatcherState>()(
   persist(
@@ -98,19 +103,22 @@ export const useWindCatcherStore = create<WindCatcherState>()(
       selectedFarmTurbineId: 0,
 
       // A pin placed by hand has left the drawn site.
-      setLocation: (location) => set({ ...moved(location), siteMode: "point" }),
+      setLocation: (location) => set((s) => ({ ...moved(location), siteMode: "point", goal: sized(s.goal) })),
       setSiteMode: (siteMode) =>
-        set((s) => ({ siteMode, ...(siteMode === "polygon" && s.corners.length >= 3 ? moved(centre(s.corners)) : NO_SEARCH) })),
+        set((s) => ({ siteMode, ...(siteMode === "point" && { goal: sized(s.goal), farmResult: null }), ...(siteMode === "polygon" && s.corners.length >= 3 ? moved(centre(s.corners)) : NO_SEARCH) })),
       setCorners: (corners) => set({ corners, ...NO_SEARCH, ...(corners.length >= 3 && moved(centre(corners))) }),
       setDesignMode: (designMode) => set({ designMode }),
       setGoal: (partial) =>
         set((s) => ({
           goal: { ...s.goal, ...partial },
           viewedOption: null,
+          // The land in the results includes the setback.
+          ...(partial.setbackTips !== undefined && { farmResult: null }),
           ...(Object.keys(partial).some((k) => !CHOICE.includes(k as keyof Goal)) && NO_SEARCH),
         })),
       setCandidates: (candidates) =>
         set((s) => ({ ...NO_SEARCH, candidates, foundWith: { wakeModel: s.farm.wakeModel, ti: s.ti } })),
+      setSiteLimit: (id, limit) => set((s) => ({ candidates: s.candidates?.map((c) => (c.id === id ? { ...c, limit } : c)) ?? null })),
       applyDesign: (turbineSelection, turbineDetail, layout) =>
         set((s) => ({ turbineSelection, turbineDetail, farm: { ...s.farm, layout }, applied: true, singleResult: null, farmResult: null })),
       setViewedId: (viewedId) => set({ viewedId, viewedOption: null }),
@@ -133,9 +141,10 @@ export const useWindCatcherStore = create<WindCatcherState>()(
     }),
     {
       name: "windcatcher",
-      version: 1,
+      version: 4,
       partialize: (s): WindCatcherState => ({ ...s, ...NO_SEARCH }),
-      // Results saved before version 1 left out air density.
+      // Version 1 added air density, version 2 the whole year in place of 30 days,
+      // version 3 energy lost by direction, version 4 land used.
       migrate: (saved) => ({ ...(saved as WindCatcherState), resource: null, singleResult: null, farmResult: null }),
     }
   )

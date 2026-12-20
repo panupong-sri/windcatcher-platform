@@ -174,8 +174,8 @@ export default function WindCatcherSinglePage() {
         title="Review the results"
         hint="Expected energy in a year, when it comes, and how other turbines would do here."
       >
-        {singleResult && turbineDetail ? (
-          <SingleTurbineResults result={singleResult} spec={turbineDetail.spec} />
+        {singleResult?.siteDetails && turbineDetail ? (
+          <SingleTurbineResults result={singleResult} details={singleResult.siteDetails} spec={turbineDetail.spec} />
         ) : (
           <StepPlaceholder>Calculate the energy in Step 4 to see the results.</StepPlaceholder>
         )}

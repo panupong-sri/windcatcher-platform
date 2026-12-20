@@ -70,8 +70,7 @@ def _by_bar(per_degree):
 
 
 def run_simulation(resource, wind_turbine, layout, wake_model_id, ti=0.10):
-    """Full-sweep AEP/heatmap + trailing-window time-series, for a
-    single-type-turbine layout. `layout` is a list of {x, y} dicts (metres).
+    """Full-sweep AEP and power table for a layout of one turbine type. `layout` is a list of {x, y} dicts (metres).
     Returns a JSON-serialisable dict."""
     site = build_site(resource, ti=ti)
     wf_model = build_wf_model(wake_model_id, site, wind_turbine)
@@ -95,8 +94,8 @@ def run_simulation(resource, wind_turbine, layout, wake_model_id, ti=0.10):
     per_turbine = [
         {
             'id': i, 'x': float(x[i]), 'y': float(y[i]),
-            'aepGwh': round(float(per_turbine_aep[i]), 4),
-            'aepNoWakeGwh': round(float(per_turbine_aep_no_wake[i]), 4),
+            'aepGwh': round(float(per_turbine_aep[i]), 6),
+            'aepNoWakeGwh': round(float(per_turbine_aep_no_wake[i]), 6),
             'wakeLossPct': round(100 * (1 - per_turbine_aep[i] / per_turbine_aep_no_wake[i]), 2)
             if per_turbine_aep_no_wake[i] > 0 else 0.0,
         }
@@ -104,40 +103,35 @@ def run_simulation(resource, wind_turbine, layout, wake_model_id, ti=0.10):
     ]
 
     aep_by_wd = _by_bar(aep_with.sum(['wt', 'ws']).values)
+    lost_by_wd = np.maximum(_by_bar(aep_no_wake.sum(['wt', 'ws']).values) - aep_by_wd, 0)
     aep_by_ws = aep_with.sum(['wt', 'wd']).values
 
     # Power(wd, ws) per turbine, in kW, for the interactive heatmap.
     power_kw = sim_res.Power.values[:, ::WD_STEP] / 1000.0  # (wt, wd, ws)
-
-    # Trailing-window time series, run through the same wake model so the
-    # single-turbine page and the farm page share one code path.
-    ts = resource['timeseries']
-    time_days = np.asarray(ts['timeDays'], dtype=float)
-    sim_res_ts = wf_model(x, y, wd=np.asarray(ts['wd'], dtype=float), ws=np.asarray(ts['ws'], dtype=float),
-                           time=time_days, Air_density=rho)
-    power_ts_kw = (sim_res_ts.Power.values / 1000.0)  # (wt, time)
 
     return {
         'farmAepGwh': round(farm_aep_gwh, 4),
         'farmAepNoWakeGwh': round(farm_aep_no_wake_gwh, 4),
         'wakeLossPct': wake_loss_pct,
         'perTurbine': per_turbine,
-        'aepByWd': [{'wdDeg': float(w), 'aepGwh': round(float(v), 4)} for w, v in zip(wd, aep_by_wd)],
-        'aepByWs': [{'wsMs': float(w), 'aepGwh': round(float(v), 4)} for w, v in zip(ws, aep_by_ws)],
+        'aepByWd': [{'wdDeg': float(w), 'aepGwh': round(float(v), 6), 'lostGwh': round(float(lost), 6)}
+                    for w, v, lost in zip(wd, aep_by_wd, lost_by_wd)],
+        'aepByWs': [{'wsMs': float(w), 'aepGwh': round(float(v), 6)} for w, v in zip(ws, aep_by_ws)],
         'powerHeatmap': {
             'wdDeg': wd.tolist(),
             'wsMs': ws.tolist(),
             'perTurbineKw': [np.round(power_kw[i], 2).tolist() for i in range(len(x))],
         },
-        'timeseries': {
-            'timeDays': ts['timeDays'],
-            'wsAmbient': ts['ws'],
-            'wdAmbient': ts['wd'],
-            'perTurbineKw': [np.round(power_ts_kw[i], 2).tolist() for i in range(len(x))],
-        },
         'wakeModel': wake_model_id,
         'turbineIntensity': ti,
     }
+
+
+def _farm_power(sim_res, wind_turbine, ws, rho):
+    """Power of the farm in one wind, with and without wakes, kW."""
+    each = np.asarray(sim_res.Power.values).ravel() / 1000.0
+    free = float(np.asarray(wind_turbine.power(float(ws), Air_density=rho)).ravel()[0]) / 1000.0
+    return float(each.sum()), free * len(each)
 
 
 def compute_flow_map(resource, wind_turbine, layout, wake_model_id, ws, wd, ti=0.10, grid_n=200, margin_m=None,
@@ -158,12 +152,15 @@ def compute_flow_map(resource, wind_turbine, layout, wake_model_id, ws, wd, ti=0
     sim_res = wf_model(x, y, wd=[float(wd)], ws=[float(ws)], Air_density=resource['airDensity'])
     flow_map = sim_res.flow_map(grid=HorizontalGrid(x=x_grid, y=y_grid, h=height))
     ws_eff = np.asarray(flow_map.WS_eff.values).squeeze()
+    farm_kw, farm_free_kw = _farm_power(sim_res, wind_turbine, ws, resource['airDensity'])
 
     return {
         'xGrid': x_grid.round(1).tolist(),
         'yGrid': y_grid.round(1).tolist(),
         'wsEff': np.round(ws_eff, 3).tolist(),
         'turbines': [{'id': i, 'x': float(x[i]), 'y': float(y[i])} for i in range(len(x))],
+        'farmPowerKw': round(farm_kw, 1),
+        'wakeLossPct': round(100 * (1 - farm_kw / farm_free_kw), 2) if farm_free_kw > 0 else 0.0,
         'ws': ws, 'wd': wd, 'height': height if height is not None else float(wind_turbine.hub_height()),
     }
 
@@ -211,9 +208,7 @@ def compute_flow_volume(resource, wind_turbine, layout, wake_model_id, ws, wd, t
 
     wt_ws_eff = np.asarray(sim_res.WS_eff.values).reshape(len(x))
     wt_power_kw = np.asarray(sim_res.Power.values).reshape(len(x)) / 1000.0
-    free_power_kw = float(np.asarray(wind_turbine.power(float(ws), Air_density=resource['airDensity'])).ravel()[0]) / 1000.0
-    farm_kw = float(wt_power_kw.sum())
-    farm_free_kw = free_power_kw * len(x)
+    farm_kw, farm_free_kw = _farm_power(sim_res, wind_turbine, ws, resource['airDensity'])
 
     return {
         'nx': nx, 'ny': ny, 'nz': n_height,
@@ -227,7 +222,7 @@ def compute_flow_volume(resource, wind_turbine, layout, wake_model_id, ws, wd, t
              'wsEff': round(float(wt_ws_eff[i]), 3), 'powerKw': round(float(wt_power_kw[i]), 1)}
             for i in range(len(x))
         ],
-        'freePowerKw': round(free_power_kw, 1),
+        'freePowerKw': round(farm_free_kw / len(x), 1),
         'farmPowerKw': round(farm_kw, 1),
         'wakeLossPct': round(100 * (1 - farm_kw / farm_free_kw), 2) if farm_free_kw > 0 else 0.0,
         'ws': ws, 'wd': wd,

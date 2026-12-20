@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildCost } from "./atlas/turbineCost";
 import {
   byLimit, capexOf, closest, landInsight, limitInsight, mapInsight, patternInsight, spacingInsight, turnInsight,
-  DEFAULT_GOAL, design, mostMw, rank, reasons, recommend, type Candidate, type Goal,
+  countUnder, DEFAULT_GOAL, design, rank, reasons, recommend, siteAdvice, siteMost, type Candidate, type Goal,
 } from "./optimizer";
 import type { LayoutOption, TurbineSearch, WindClass } from "./types";
 
@@ -56,7 +56,6 @@ describe("choosing a turbine", () => {
     const full = design(turbine("full", 9, [], { mostInSite: 5 }), goal(), true);
     expect(full.problem).toBe("noRoom");
     expect(full.note).toContain("12.5 MW");
-    expect(mostMw([full])).toBe(12.5);
   });
 
   it("counts cost and energy after wakes", () => {
@@ -66,6 +65,86 @@ describe("choosing a turbine", () => {
     expect(design(turbine("A", 6), goal({ capex: 2082 }), false).cost).toBeGreaterThan(1.5 * d.cost);
     const spec = d.candidate.search.spec;
     expect(capexOf(spec, DEFAULT_GOAL.capex)).toBe(buildCost({ id: "", name: "", diameter: 110, hubHeight: 100, powerKw: [2500] }, 100));
+  });
+});
+
+describe("what a drawn site can hold", () => {
+  // 2.5 MW turbines: 16 of them (40 MW) stay under 8%.
+  const limit = { at: 8, fits: 40, count: 16, mw: 40, ratedKw: 2500, lossPct: 7.8, tried: [[1, 0], [10, 4], [16, 7.8], [17, 8.4], [21, 12], [40, 25]].map(([count, lossPct]) => ({ count, lossPct })) };
+  const site = (c: Candidate, l = limit): Candidate => ({ ...c, limit: l });
+  const advise = (targetMw: number, c: Candidate, g: Partial<Goal> = {}) => {
+    const designs = rank([c], goal({ targetMw, ...g }), true);
+    return siteAdvice(designs, recommend(designs), goal({ targetMw, ...g }));
+  };
+
+  it("reads the number of turbines at any limit", () => {
+    expect([8, 12, 25, 99].map((v) => countUnder(limit, v))).toEqual([16, 21, 40, 40]);
+    expect(countUnder(limit, 10)).toBe(18);
+    for (let v = 1, last = 0; v < 30; v += 0.5) {
+      expect(countUnder(limit, v)).toBeGreaterThanOrEqual(last);
+      last = countUnder(limit, v);
+    }
+    expect(countUnder({ ...limit, fits: 0, tried: [] }, 8)).toBe(0);
+  });
+
+  it("says nothing until every turbine is worked out, or when no MW was asked for", () => {
+    expect(advise(30, turbine("A", 6))).toBeNull();
+    expect(siteMost([site(turbine("A", 6)), turbine("B", 6)], goal())).toBeNull();
+    expect(siteAdvice([], null, goal({ targetMw: null }))).toBeNull();
+  });
+
+  it("offers more below the ceiling, and not within 10% of it", () => {
+    const at = (mw: number) => advise(mw, site(turbine("A", 6, OPTIONS, { mw })))!;
+    expect(at(30).text).toBe("Your 30 MW uses part of this site. It could hold about 40 MW with A, under 8% wake loss.");
+    expect(at(30).fill).toBe(true);
+    expect(at(35.9).fill).toBe(true);
+    expect(at(36).fill).toBe(false);
+    expect(at(40).text).toBe("40 MW is close to the most this site can hold under 8% wake loss.");
+  });
+
+  it("says when fewer MW make more energy, or more MW don't", () => {
+    const big = site(turbine("big", 2, [option(5, 7, 4)], { count: 14, mw: 70 }), { ...limit, count: 14, mw: 70, ratedKw: 5000, tried: [{ count: 14, lossPct: 7 }, { count: 15, lossPct: 9 }] });
+    const a = site(turbine("A", 6, [], { count: 28, mw: 70, mostInSite: 20 }));
+    const at = (targetMw: number, ...c: Candidate[]) => {
+      const designs = rank(c, goal({ targetMw }), true);
+      return siteAdvice(designs, recommend(designs), goal({ targetMw }))!;
+    };
+    expect(at(70, a, big).text).toBe("70 MW fits, but fewer MW would make more energy here: about 40 MW with A gives about 89 GWh a year, against 26.");
+    expect(at(70, a, big).fill).toBe(true);
+    expect(at(30, site(turbine("A", 6)), big).text).toContain("about 70 MW with big, but that makes only 26 GWh a year against 89.");
+  });
+
+  it("names the loss when the farm fits only over the limit", () => {
+    const a = advise(50, site(turbine("A", 6, [option(3, 11.2, 4)], { mw: 50 })))!;
+    expect(a.text).toContain("50 MW fits only by losing 11.2% to wakes. This site can hold about 40 MW");
+    expect([a.fill, a.accept]).toEqual([true, 11.5]);
+    expect(advise(50, site(turbine("A", 6, [option(3, 24, 4)], { mw: 50 })))!.accept).toBeNull();
+  });
+
+  it("says when the farm doesn't fit, or nothing does", () => {
+    const a = advise(300, site(turbine("A", 6, [], { mw: 300, count: 60, mostInSite: 40 })))!;
+    expect(a.text).toContain("can't hold 300 MW");
+    expect(a.fill).toBe(true);
+    expect(advise(30, site(turbine("A", 6, [], { mostInSite: 0 }), { ...limit, fits: 0, count: 0, tried: [] }))!.text).toContain("too small for even one");
+  });
+
+  it("never calls the page's own limit the most", () => {
+    const capped = { ...limit, fits: 60, count: 60, tried: [{ count: 1, lossPct: 0 }, { count: 60, lossPct: 3 }] };
+    expect(advise(30, site(turbine("A", 6), capped))!.text).toContain("at least 150 MW (this page stops at 60 turbines)");
+  });
+
+  it("fills a site by energy, then by cost within 2%, and keeps the wind rule", () => {
+    const g = goal({ targetMw: null });
+    const pick = (...c: Candidate[]) => recommend(rank(c, g, true), true)!;
+    const big = turbine("big", 6, [option(5, 7, 4)], { count: 16, mw: 40 });
+    const dear = { ratedKw: 5000, rotorDiameterM: 110, hubHeightM: 160, cutInMs: 3, ratedMs: 12, cutOutMs: 25 };
+    expect(pick(turbine("cheap", 8, [option(5, 7, 4)], { count: 10, mw: 25 }), big).id).toBe("big");
+    expect(pick(turbine("equal", 9.65, [option(5, 7, 4)], { count: 10, mw: 25 }), { ...big, search: { ...big.search, spec: dear } }).id).toBe("equal");
+    expect(pick({ ...big, windClass: "III", search: { ...big.search, meanWs: 9 } }, turbine("ok", 6, [option(5, 7, 4)])).id).toBe("ok");
+    const wide = turbine("wide", 8, [option(5, 7, 4)], { count: 15, mw: 37.5 });
+    const designs = rank([big, wide], g, true);
+    expect(reasons(recommend(designs, true)!, designs, g).join(" ")).toContain("big gives the most MW, 40 MW");
+    expect(design(turbine("A", 6), g, true).option!.lossPct).toBe(3);
   });
 });
 
@@ -104,12 +183,12 @@ describe("chart insights", () => {
   });
 
   it("repeat the choice at other limits", () => {
-    const rows = byLimit([turbine("A", 10, spread)], goal(), false);
+    const rows = byLimit([turbine("A", 10, spread)], DEFAULT_GOAL, false);
     expect(rows.map((r) => r.best?.option!.spacingD)).toEqual([9, 9, 4, 4, 3]);
     expect(limitInsight(rows, 8)).toContain("same turbine wins");
-    const two = byLimit([turbine("A", 10, [option(4, 5, 1)]), turbine("B", 12, [option(4, 9, 1)])], goal(), false);
+    const two = byLimit([turbine("A", 10, [option(4, 5, 1)]), turbine("B", 12, [option(4, 9, 1)])], DEFAULT_GOAL, false);
     expect(limitInsight(two, 8)).toBe("A is the best turbine at 6% and 8%. Another turbine wins at 10% and 12%.");
-    expect(limitInsight(byLimit([turbine("A", 10, [option(3, 11, 1)])], goal(), false), 8)).toContain("Too few");
+    expect(limitInsight(byLimit([turbine("A", 10, [option(3, 11, 1)])], DEFAULT_GOAL, false), 8)).toContain("Too few");
   });
 });
 
@@ -132,6 +211,20 @@ describe("saved state", () => {
     store.getState().setCandidates([turbine("A", 6)]);
     expect(store.getState().foundWith!.wakeModel).toBe("GCL");
     expect(JSON.parse(saved.get("windcatcher")!).state.candidates).toBeNull();
+  });
+
+  it("gives a blank farm size a number on a single point", async () => {
+    const { useWindCatcherStore: store } = await import("./store");
+    const s = store.getState();
+    s.setSiteMode("polygon");
+    s.setGoal({ targetMw: null });
+    expect(store.getState().goal.targetMw).toBeNull();
+    s.setSiteMode("point");
+    expect(store.getState().goal.targetMw).toBe(30);
+    s.setSiteMode("polygon");
+    s.setGoal({ targetMw: null });
+    s.setLocation({ lat: 1, lon: 1 });
+    expect(store.getState().goal.targetMw).toBe(30);
   });
 
   it("drops a search only when its inputs change", async () => {

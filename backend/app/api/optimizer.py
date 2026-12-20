@@ -23,10 +23,9 @@ class Case:
         spec = inputs.turbine(body.get('turbine'))
         self.wake_model = inputs.wake_model(body)
         self.ti = inputs.number(body, 'ti', 'Turbulence intensity', 0.01, 0.5, default=0.10)
-        setback = inputs.number(body, 'setbackTips', 'Setback', 0, 10, default=1.1)
         self.corners = inputs.boundary(body)
         self.wind_turbine, self.spec, _curve = build_turbine_from_spec(spec)
-        self.setback = setback * (self.spec['hubHeightM'] + self.spec['rotorDiameterM'] / 2)
+        self.setback = inputs.setback(body, self.spec)
 
     def load(self):
         lat, lon, years = self.where
@@ -48,6 +47,18 @@ def turbine():
     target_mw = inputs.number(body, 'targetMw', 'Farm size', 0.1, 1000)
     return jsonify(farm_optimizer.search(
         case.load(), case.wind_turbine, case.spec, case.wake_model, case.ti, target_mw, case.setback, case.corners))
+
+
+@bp.route('/optimize/limit', methods=['POST'])
+def limit():
+    """The most turbines of one model the drawn site holds under a wake loss limit."""
+    body = inputs.json_body()
+    case = Case(body)
+    if case.corners is None:
+        raise inputs.BadInput('Draw the site first. Open land has no limit.')
+    most = inputs.number(body, 'lossLimit', 'Wake loss limit', 0.5, 30)
+    found = farm_optimizer.most_under(case.farm(), most, case.setback, case.corners)
+    return jsonify({**found, 'mw': round(found['count'] * case.spec['ratedKw'] / 1000, 3), 'ratedKw': case.spec['ratedKw']})
 
 
 @bp.route('/optimize/spacing', methods=['POST'])

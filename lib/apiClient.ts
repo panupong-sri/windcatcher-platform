@@ -15,6 +15,8 @@ import type {
   FlowVolumeResponse,
   TurbineSearch,
   TurbineSearchParams,
+  SiteLimit,
+  SiteLimitParams,
   SpacingParams,
   SpacingStudy,
   ImproveParams,
@@ -114,6 +116,10 @@ export function getFlowVolume(params: FlowVolumeParams): Promise<FlowVolumeRespo
 
 export function searchLayouts(params: TurbineSearchParams, signal?: AbortSignal): Promise<TurbineSearch> {
   return post<TurbineSearch>("/optimize/turbine", params, signal);
+}
+
+export function findSiteLimit(params: SiteLimitParams, signal?: AbortSignal): Promise<SiteLimit> {
+  return post<SiteLimit>("/optimize/limit", params, signal);
 }
 
 export function studySpacing(params: SpacingParams, signal?: AbortSignal): Promise<SpacingStudy> {

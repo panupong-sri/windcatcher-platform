@@ -5,6 +5,7 @@ again. Positions are metres from the pin: x east, y north. Turns are clockwise.
 """
 import math
 import time
+from functools import lru_cache
 
 import numpy as np
 
@@ -23,10 +24,10 @@ PATTERNS = {
     'stretched2': (2.0, 0.0),
     'row': (1.0, 0.0),
 }
-# Inside a site every angle is a separate layout, so first try a few, roughly.
-SITE_TURNS = np.arange(0, 180, 15)
-# Big farms take longest, so they start from half the angles.
-MANY = 30
+# Inside a site every angle is a separate layout. A quick formula ranks them,
+# and PyWake, some 30 times slower, decides between the most promising.
+SITE_TURNS = np.arange(0, 180, 5)
+PROMISING = 5
 ROUGH_WD, ROUGH_WS = np.arange(0, 360, 3), np.arange(WS_MIN, WS_MAX + 1, 2)
 
 
@@ -45,6 +46,7 @@ class Farm:
         self.chance = self._chance(WD, WS)
         self.one_gwh = float(self.energy(self.power(np.zeros((1, 2)))))
         self.rough = {}
+        self.guess = None
 
     def _chance(self, wd, ws):
         wind = self.site.local_wind(x=np.zeros(1), y=np.zeros(1), h=np.full(1, 100.0), wd=wd, ws=ws)
@@ -67,6 +69,27 @@ class Farm:
             self.rough = {'chance': chance, 'alone': alone}
         made = (self.power(xy, ROUGH_WD, ROUGH_WS) * self.rough['chance']).sum()
         return 100 * (1 - made / (self.rough['alone'] * len(xy)))
+
+    def guess_loss(self, xy):
+        """A number that rises with the wake loss, for ranking layouts only: one
+        wake shape for every model and speed, power as the cube of the wind."""
+        if not self.guess:
+            wd = np.arange(0, 360, 5)
+            a = np.radians(270 - wd)
+            chance = self._chance(wd, WS).sum(axis=1)
+            self.guess = (np.cos(a)[:, None], np.sin(a)[:, None], chance / chance.sum())
+        c, s, chance = self.guess
+        n = len(xy)
+        x, y = (xy / self.diameter).T
+        i, j = np.triu_indices(n, 1)
+        dx, dy = x[j] - x[i], y[j] - y[i]
+        down, cross = c * dx + s * dy, c * dy - s * dx
+        away = np.abs(down)
+        width = 0.5 + 0.05 * away
+        deficit = 0.55 * (0.5 / width) ** 2 * np.exp(-0.5 * (cross / (0.8 * width)) ** 2) * (away > 0.5)
+        hit = np.where(down > 0, j, i) + np.arange(len(c))[:, None] * n
+        squares = np.bincount(hit.ravel(), (deficit ** 2).ravel(), n * len(c)).reshape(len(c), n)
+        return 1 - float(chance @ ((1 - np.minimum(np.sqrt(squares), 1)) ** 3).mean(axis=1))
 
     def loss_by_turn(self, xy):
         """Loss with the farm turned by 0 to 359 degrees. Turning the farm one way
@@ -148,6 +171,13 @@ def land_m2(xy, setback, corners=None):
     return area * float(inside)
 
 
+def land_used_km2(xy, setback, corners=None):
+    """Land of any layout. Turbines placed outside the site use land there too."""
+    if corners is not None and not _within(xy, corners).all():
+        corners = None
+    return round(land_m2(xy, setback, corners) / 1e6, 4)
+
+
 def extent(xy, setback):
     """Longer and shorter side of the farm along its rows, setback included."""
     size = xy.max(axis=0) - xy.min(axis=0) + 2 * setback
@@ -194,38 +224,65 @@ def fit(pattern, spacing, turn, count, diameter, corners, setback):
 
 def fit_grid(steps, single, turn, count, diameter, corners, setback):
     """Tries a few shifts of the grid and keeps the turbines closest together."""
-    within, between, shift = steps
-    within, between, shift = within * diameter, between * diameter, shift * within * diameter
     if single:
-        between = diameter
-    site = turned(corners, -turn)
+        return _fit_row(steps[0] * diameter, turn, count, diameter, corners, setback)
+    places = _places(steps, float(turn), diameter, tuple(map(tuple, np.asarray(corners, dtype=float))), setback)
+    return next((xy[:count].copy() for xy in places if len(xy) >= count), None)
+
+
+def _grid(x, y, shift):
+    """Positions and their rows, every other row moved sideways by `shift`."""
+    gx, gy = np.meshgrid(x, y)
+    gx = gx + (np.arange(len(y)) % 2)[:, None] * shift
+    return np.column_stack([gx.ravel(), gy.ravel()]), np.repeat(np.arange(len(y)), len(x))
+
+
+def _from_middle(xy):
+    """Nearest to the most central turbine first, so that any number of them is a compact block."""
+    middle = (xy.max(axis=0) + xy.min(axis=0)) / 2
+    far = np.abs(xy - xy[np.abs(xy - middle).max(axis=1).argmin()]).max(axis=1)
+    return xy[np.argsort(far, kind='stable')]
+
+
+@lru_cache(maxsize=4096)
+def _places(steps, turn, diameter, corners, setback):
+    """What each shift of a grid holds, up to the most this page handles. Kept
+    because a search asks for the same grid with many numbers of turbines.
+    A shift that holds no more than one before it would never be used."""
+    within, between, shift = (v * diameter for v in (steps[0], steps[1], steps[2] * steps[0]))
+    site = turned(np.array(corners), -turn)
     low, high = site.min(axis=0) + setback, site.max(axis=0) - setback
+    out, most = [], 0
     if (high < low).any():
-        return None
-    for dy in ((0.0,) if single else (0.5, 0.0, 0.25, 0.75)):
+        return out
+    for dy in (0.5, 0.0, 0.25, 0.75):
         for dx in (0.5, 0.0, 0.25, 0.75):
             x = np.arange(low[0] - (1 - dx) * within, high[0] + within, within)
             y = np.arange(low[1] + dy * between - (between if dy else 0), high[1] + 1e-6, between)
-            if len(x) * len(y) < count:
-                continue
-            gx, gy = np.meshgrid(x, y)
-            gx = gx + (np.arange(len(y)) % 2)[:, None] * shift
-            xy = np.column_stack([gx.ravel(), gy.ravel()])
-            row = np.repeat(np.arange(len(y)), len(x))
-            ok = allowed(xy, site, setback)
-            if ok.sum() < count:
-                continue
-            xy, row = xy[ok], row[ok]
-            if single:
-                per_row = np.bincount(row)
-                if per_row.max() < count:
-                    continue
-                # The middle one of the rows that are long enough.
-                fits = np.flatnonzero(per_row >= count)
-                xy = xy[row == fits[len(fits) // 2]]
-            middle = (xy.max(axis=0) + xy.min(axis=0)) / 2
-            far = np.abs(xy - xy[np.abs(xy - middle).max(axis=1).argmin()]).max(axis=1)
-            return turned(xy[np.argsort(far, kind='stable')[:count]], turn)
+            xy, _row = _grid(x, y, shift)
+            xy = xy[allowed(xy, site, setback)]
+            if len(xy) > most:
+                most = len(xy)
+                out.append(turned(_from_middle(xy)[:MAX_TURBINES], turn))
+            if most >= MAX_TURBINES:
+                return out
+    return out
+
+
+def _fit_row(within, turn, count, diameter, corners, setback):
+    site = turned(corners, -turn)
+    low, high = site.min(axis=0) + setback, site.max(axis=0) - setback
+    if (high < low).any() or high[0] - low[0] < (count - 1) * within:
+        return None
+    for dx in (0.5, 0.0, 0.25, 0.75):
+        x = np.arange(low[0] - (1 - dx) * within, high[0] + within, within)
+        xy, row = _grid(x, np.arange(low[1], high[1] + 1e-6, diameter), 0)
+        ok = allowed(xy, site, setback)
+        per_row = np.bincount(row[ok], minlength=1)
+        if per_row.max() >= count:
+            # The middle one of the rows that are long enough.
+            fits = np.flatnonzero(per_row >= count)
+            return turned(_from_middle(xy[ok & (row == fits[len(fits) // 2])])[:count], turn)
     return None
 
 
@@ -283,36 +340,100 @@ def open_land(farm, count, setback):
     return out
 
 
+def _turns(farm, pattern, spacing, count, setback, corners):
+    """The most promising angles for a pattern inside the site, best guess first: [(guess, turn, positions)]."""
+    out = []
+    for turn in SITE_TURNS:
+        xy = fit(pattern, spacing, int(turn), count, farm.diameter, corners, setback)
+        if xy is not None:
+            out.append((farm.guess_loss(xy), int(turn), xy))
+    return sorted(out, key=lambda t: t[0])[:PROMISING]
+
+
+def _best_turn(farm, turns):
+    """The angle PyWake likes best: (turn, positions)."""
+    _guess, turn, xy = min(turns, key=lambda t: farm.rough_loss(t[2]))
+    return turn, xy
+
+
 def in_site(farm, count, setback, corners):
     """The same inside a drawn site. The land used need not be all of it."""
     out = []
     for pattern in _patterns(count):
         for spacing in _spacings(pattern):
-            tried = {}
-
-            def attempt(turn):
-                xy = fit(pattern, spacing, turn, count, farm.diameter, corners, setback)
-                if xy is not None:
-                    tried[turn] = (farm.rough_loss(xy), xy)
-
-            many = count > MANY
-            for turn in SITE_TURNS[::2] if many else SITE_TURNS:
-                attempt(int(turn))
-            if many and not tried:
-                for turn in SITE_TURNS[1::2]:
-                    attempt(int(turn))
-            if not tried:
+            turns = _turns(farm, pattern, spacing, count, setback, corners)
+            if not turns:
                 continue
-            for step in (10, 5) if many else (5,):
-                best = min(tried, key=lambda t: tried[t][0])
-                for turn in (best - step, best + step):
-                    attempt(turn % 180)
-            turn = min(tried, key=lambda t: tried[t][0])
-            xy = tried[turn][1]
+            turn, xy = _best_turn(farm, turns)
             out.append(_option(farm, pattern, spacing, turn, xy, farm.loss(xy), setback, corners))
             if count == 1:
                 return out
     return out
+
+
+# --- the most a site can hold ---------------------------------------------
+
+# Wider spacing loses less, so only the widest few that fit are worth trying.
+WIDEST = 3
+# The chart of MW against the wake loss limit covers these limits, %.
+LIMIT_LOW, LIMIT_HIGH = 4, 12
+
+
+def least_loss(farm, count, setback, corners):
+    """Roughly the lowest loss of `count` turbines in the site, or None if they don't fit."""
+    if count == 1:
+        return 0.0 if fit('row', MIN_SPACING, 0, 1, farm.diameter, corners, setback) is not None else None
+    ways = []
+    for pattern in _patterns(count):
+        tried = 0
+        for spacing in reversed(_spacings(pattern)):
+            turns = _turns(farm, pattern, spacing, count, setback, corners)
+            if not turns:
+                continue
+            ways.extend((guess, xy, turns) for guess, _turn, xy in turns)
+            tried += 1
+            if tried == WIDEST:
+                break
+    if not ways:
+        return None
+    ways = sorted(ways, key=lambda w: w[0])[:2 * PROMISING]
+    _guess, _xy, turns = min(ways, key=lambda w: farm.rough_loss(w[1]))
+    # Finish like `in_site`, so that its search finds this layout too.
+    return max(0.0, float(farm.loss(_best_turn(farm, turns)[1])))
+
+
+def most_under(farm, limit, setback, corners, seconds=25):
+    """The most turbines the site holds with at most `limit` % wake loss.
+
+    Loss rises with the number of turbines, though not perfectly smoothly, so
+    halving finds the answer to within about one turbine. Other limits are only
+    narrowed down, and only while there is time left."""
+    fits = most_that_fit(farm.diameter, corners, setback)
+    if not fits:
+        return {'fits': 0, 'count': 0, 'lossPct': 0.0, 'tried': []}
+    end = time.monotonic() + seconds
+    losses = {1: 0.0}
+
+    def halve(wanted, near, late=None):
+        low = max((c for c, v in losses.items() if v is not None and v <= wanted), default=1)
+        high = min((c for c, v in losses.items() if c > low and (v is None or v > wanted)), default=fits + 1)
+        while high - low > near and (late is None or time.monotonic() < late):
+            # The largest farm is often the answer on a big site, so ask for it first.
+            count = fits if high == fits + 1 else (low + high) // 2
+            losses[count] = least_loss(farm, count, setback, corners)
+            if losses[count] is not None and losses[count] <= wanted:
+                low = count
+            else:
+                high = count
+        return low
+
+    count = halve(limit, 1)
+    for other in (LIMIT_HIGH, LIMIT_LOW):
+        halve(other, max(1, count // 10), end)
+    return {
+        'fits': fits, 'count': count, 'lossPct': round(losses[count], 3),
+        'tried': [{'count': c, 'lossPct': round(v, 3)} for c, v in sorted(losses.items()) if v is not None],
+    }
 
 
 def search(resource, wind_turbine, spec, wake_model, ti, target_mw, setback, corners=None):

@@ -12,6 +12,7 @@ import {
 import { useWindCatcherStore } from "@/lib/store";
 import { toMetres } from "@/lib/sitePolygon";
 import type { LayoutOption, SpacingStudy } from "@/lib/types";
+import { CapacityChart } from "./CapacityChart";
 import { useApply, useDesigns } from "./CompareTurbines";
 import { OptionChart, useHover } from "./OptionChart";
 import { SpacingMap, TurnChart } from "./StudyCharts";
@@ -91,7 +92,8 @@ function Charts({ viewed, option }: { viewed: Design; option: LayoutOption }) {
       )}
 
       <Study viewed={viewed} option={option} />
-      <LimitTable />
+      {drawn && viewed.candidate.limit && <CapacityChart limit={viewed.candidate.limit} label={label} lossLimit={goal.lossLimit} />}
+      {goal.targetMw !== null && <LimitTable targetMw={goal.targetMw} />}
       <OptionTable options={options} chosen={option} energy={energy} onPick={shared.onPick} />
     </div>
   );
@@ -177,9 +179,9 @@ function Study({ viewed, option }: { viewed: Design; option: LayoutOption }) {
 
 const CELL = "px-2 py-2 text-left";
 
-function LimitTable() {
+function LimitTable({ targetMw }: { targetMw: number }) {
   const { candidates, goal, siteMode } = useWindCatcherStore();
-  const rows = byLimit(candidates ?? [], goal, siteMode === "polygon");
+  const rows = byLimit(candidates ?? [], { ...goal, targetMw }, siteMode === "polygon");
   return (
     <ChartCard title="If you accept more or less wake loss" hint="The recommended design, over all turbines, at other limits. Costs don't include the price of land, so a lower limit can look cheaper.">
       <div className="overflow-x-auto">

@@ -1,97 +1,89 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { AnnotatedCard, AnnotationLabel } from "@/components/ui/blueprint";
-import { cn } from "@/lib/utils";
+import { useState } from "react";
+import { useWidth } from "@/components/atlas/ui";
+import { ChartCard, INK, LOSS_RAMP, Readout } from "@/components/charts/chartKit";
+import { makeColorFn } from "@/lib/colorRamp";
+import { hoverEnd } from "@/lib/pointer";
+import { energyText } from "@/lib/siteInsight";
 import type { PerTurbineResult } from "@/lib/types";
 
-const RAMP = ["#eafbfa", "#bdeeea", "#5fd0c6", "#1ca89c", "#0e6e66"];
+const H = 250;
+const PAD = 26;
+const color = makeColorFn(LOSS_RAMP);
 
-function hexToRgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-function lerp(t: number): string {
-  const clamped = Math.max(0, Math.min(1, t));
-  const scaled = clamped * (RAMP.length - 1);
-  const i = Math.min(RAMP.length - 2, Math.floor(scaled));
-  const f = scaled - i;
-  const [r1, g1, b1] = hexToRgb(RAMP[i]);
-  const [r2, g2, b2] = hexToRgb(RAMP[i + 1]);
-  return `rgb(${Math.round(r1 + (r2 - r1) * f)},${Math.round(g1 + (g2 - g1) * f)},${Math.round(b1 + (b2 - b1) * f)})`;
-}
-
-export function FarmLayoutMap({
-  perTurbine,
-  selectedId,
-  onSelect,
-  diameterM,
-}: {
-  perTurbine: PerTurbineResult[];
-  selectedId: number;
-  onSelect: (id: number) => void;
-  diameterM: number;
-}) {
-  const [colorBy, setColorBy] = useState<"aep" | "wakeLoss">("wakeLoss");
-
-  const margin = Math.max(diameterM * 2, 100);
-  const xs = perTurbine.map((p) => p.x);
-  const ys = perTurbine.map((p) => p.y);
-  const minX = Math.min(...xs) - margin;
-  const maxX = Math.max(...xs) + margin;
-  const minY = Math.min(...ys) - margin;
-  const maxY = Math.max(...ys) + margin;
-  const width = Math.max(maxX - minX, 200);
-  const height = Math.max(maxY - minY, 200);
-  const viewBox = `${minX} ${-maxY} ${width} ${height}`;
-  const r = Math.max(diameterM / 2, width / 120);
-
-  const [vMin, vMax] = useMemo(() => {
-    const vals = perTurbine.map((p) => (colorBy === "aep" ? p.aepGwh : p.wakeLossPct));
-    return [Math.min(...vals), Math.max(...vals, Math.min(...vals) + 0.01)];
-  }, [perTurbine, colorBy]);
+/** The farm seen from above, each turbine coloured by its wake loss. */
+export function FarmLayoutMap({ perTurbine, selectedId, onSelect, diameterM }: { perTurbine: PerTurbineResult[]; /** Null for the whole farm. */ selectedId: number | null; onSelect: (id: number) => void; diameterM: number }) {
+  const [ref, width] = useWidth(480);
+  const [at, setAt] = useState<number | null>(null);
+  const [xs, ys, losses] = [perTurbine.map((p) => p.x), perTurbine.map((p) => p.y), perTurbine.map((p) => p.wakeLossPct)];
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const scale = Math.min((width - 2 * PAD) / Math.max(x1 - x0, 4 * diameterM), (H - 2 * PAD) / Math.max(y1 - y0, 4 * diameterM));
+  const [low, high] = [Math.min(...losses), Math.max(...losses)];
+  // Nearest neighbours decide how big a dot can be.
+  const gap = Math.min(...perTurbine.flatMap((a, i) => perTurbine.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y))), 40 / scale) * scale;
+  const r = Math.max(4, Math.min(13, gap * 0.42));
+  const shown = perTurbine.find((p) => p.id === (at ?? selectedId));
+  const ordered = [...perTurbine].sort((a, b) => b.wakeLossPct - a.wakeLossPct);
 
   return (
-    <AnnotatedCard accent="wind" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <AnnotationLabel>Farm layout — click a turbine to inspect it</AnnotationLabel>
-        <div className="flex gap-1.5">
-          {(["wakeLoss", "aep"] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setColorBy(c)}
-              className={cn(
-                "border px-2 py-0.5 font-mono text-[10px] uppercase",
-                colorBy === c ? "border-wind-500 bg-wind-50 text-wind-700" : "border-paper-200 text-ink-600"
-              )}
-            >
-              {c === "aep" ? "Color: AEP" : "Color: wake loss"}
-            </button>
-          ))}
+    <ChartCard title="Wake loss of each turbine" hint="The farm from above, north up. Darker turbines lose more. Click one to see its year.">
+      <div ref={ref}>
+        <svg width={width} height={H} className="block bg-paper-50" role="img" aria-label={`Wake loss from ${low.toFixed(1)}% to ${high.toFixed(1)}%. The table below lists every turbine.`} {...hoverEnd(() => setAt(null))}>
+          {perTurbine.map((p) => {
+            const t = high - low < 0.05 ? 0 : (p.wakeLossPct - low) / (high - low);
+            const on = p.id === selectedId;
+            return (
+              <g key={p.id} transform={`translate(${width / 2 + (p.x - (x0 + x1) / 2) * scale},${H / 2 - (p.y - (y0 + y1) / 2) * scale})`} className="cursor-pointer" onClick={() => onSelect(p.id)} onPointerEnter={() => setAt(p.id)} onPointerDown={() => setAt(p.id)}>
+                <circle r={Math.max(r, Math.min(22, gap / 2))} fill="transparent" />
+                <circle r={r} fill={`rgb(${color(t).join(",")})`} stroke={on || at === p.id ? INK.strong : "#fff"} strokeWidth={on ? 3 : 1.5} />
+                {r >= 8 && (
+                  <text dy="0.35em" textAnchor="middle" fontSize={Math.min(11, r)} fontWeight={600} fill={t < 0.3 ? INK.strong : "#fff"} pointerEvents="none">
+                    {p.id}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+      <div className="mt-2 flex items-center gap-2 font-mono text-[10px] text-ink-600">
+        {`${low.toFixed(1)}%`}
+        <span className="h-2 w-24" style={{ background: `linear-gradient(to right, ${LOSS_RAMP.join(",")})` }} />
+        {`${high.toFixed(1)}%`}
+      </div>
+      <Readout>
+        {shown
+          ? `Turbine ${shown.id} makes ${energyText(shown.aepGwh * 1000)} a year and loses ${shown.wakeLossPct.toFixed(1)}% to wakes.`
+          : `Turbine ${ordered[0].id} loses the most, ${ordered[0].wakeLossPct.toFixed(1)}%.`}
+      </Readout>
+      <details className="text-xs">
+        <summary className="cursor-pointer text-blueprint-600">All turbines as a table</summary>
+        <div className="mt-2 max-h-64 overflow-auto">
+          <table className="w-full text-left text-ink-700">
+            <thead className="sticky top-0 bg-card text-ink-600">
+              <tr>
+                {["Turbine", "Energy a year", "Wake loss"].map((name) => (
+                  <th key={name} scope="col" className="py-1 pr-3 font-medium">
+                    {name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {ordered.map((p) => (
+                <tr key={p.id} className={p.id === selectedId ? "bg-wind-50" : undefined}>
+                  <td className="py-1 pr-3">
+                    <button type="button" onClick={() => onSelect(p.id)} className="text-blueprint-600 underline underline-offset-2">{`Turbine ${p.id}`}</button>
+                  </td>
+                  <td className="py-1 pr-3 font-mono">{energyText(p.aepGwh * 1000)}</td>
+                  <td className="py-1 font-mono">{`${p.wakeLossPct.toFixed(1)}%`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      </div>
-      <svg viewBox={viewBox} className="h-72 w-full border border-paper-200 bg-paper-50">
-        {perTurbine.map((p) => {
-          const v = colorBy === "aep" ? p.aepGwh : p.wakeLossPct;
-          const t = (v - vMin) / (vMax - vMin || 1);
-          const isSelected = p.id === selectedId;
-          return (
-            <g key={p.id} transform={`translate(${p.x}, ${-p.y})`} onClick={() => onSelect(p.id)} className="cursor-pointer">
-              <circle r={r} fill={lerp(t)} stroke={isSelected ? "#b3462f" : "#0e6e66"} strokeWidth={isSelected ? width / 150 : width / 400} />
-              {isSelected && <circle r={r / 3} fill="#b3462f" />}
-              <text y={-r - width / 100} textAnchor="middle" className="fill-ink-700 font-mono [font-size:calc(var(--label)*1px)] max-sm:[font-size:calc(var(--label)*2px)]" style={{ "--label": width / 55 } as React.CSSProperties}>
-                {p.id}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-      <div className="flex items-center justify-end gap-1.5">
-        <span className="font-mono text-[10px] text-ink-500">{vMin.toFixed(1)}{colorBy === "aep" ? " GWh" : "%"}</span>
-        <div className="h-2 w-16 rounded-full" style={{ background: `linear-gradient(to right, ${RAMP.join(",")})` }} />
-        <span className="font-mono text-[10px] text-ink-500">{vMax.toFixed(1)}{colorBy === "aep" ? " GWh" : "%"}</span>
-      </div>
-    </AnnotatedCard>
+      </details>
+    </ChartCard>
   );
 }

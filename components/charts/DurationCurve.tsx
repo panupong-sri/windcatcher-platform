@@ -3,19 +3,19 @@
 import { useState } from "react";
 import { useWidth } from "@/components/atlas/ui";
 import { hoverEnd } from "@/lib/pointer";
-import type { SiteDetails } from "@/lib/types";
+import type { Duration } from "@/lib/types";
 import { ChartCard, INK, Readout, ticksTo } from "./chartKit";
 
-const H = 168;
 const M = { top: 8, right: 8, bottom: 34, left: 44 };
 const YEAR = 8760;
 const hoursText = (h: number) => `${Math.round(h).toLocaleString("en")} h`;
 
 /** Hours of a year sorted from the most power to the least. */
-export function DurationCurve({ duration, ratedKw }: { duration: SiteDetails["duration"]; ratedKw: number }) {
+export function DurationCurve({ duration, ratedKw }: { duration: Duration; ratedKw: number }) {
   const [ref, width] = useWidth(480);
   const [at, setAt] = useState<number | null>(null);
   const { powerKw, calmHours, stormHours, partHours, fullHours } = duration;
+  const H = width > 440 ? 270 : 168;
   const last = powerKw.length - 1;
   const ticks = ticksTo(ratedKw);
   const iw = width - M.left - M.right;

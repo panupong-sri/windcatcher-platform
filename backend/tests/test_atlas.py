@@ -350,6 +350,10 @@ def test_size_comparison_matches_direct_pywake_run(place, mw, density, tower, mo
         assert len(x) > 1 or row['loss'] == 0
 
 
+def test_wiki_curves_are_up_to_date():
+    assert json.loads((ROOT / 'components/wiki/figures/customCurves.json').read_text()) == atlas.custom_curves()
+
+
 def test_size_file_is_up_to_date():
     sizes = json.loads((ROOT / 'public/atlas/sizes.json').read_text())
     for f in sizes['farms']:

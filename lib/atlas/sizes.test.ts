@@ -61,7 +61,7 @@ describe("one big or many small", () => {
     expect(value("hornsrev", "size").cents).toBeGreaterThan(1);
     expect(value("hornsrev", "size").text).toContain("Going bigger doesn't pay");
     expect(value("huaibong", "size").text).toContain("Big beats small");
-    expect(value("huaibong", "same").text).toContain("42% more energy and costs about the same to build.");
+    expect(value("huaibong", "same").text).toContain("43% more energy and costs about the same to build.");
     expect(value("huaibong", "size").big).toBeGreaterThan(1.1);
     for (const place of ["hornsrev", "huaibong"]) expect(value(place, "size").low).toBeGreaterThan(1.1);
   });

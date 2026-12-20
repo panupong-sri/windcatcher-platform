@@ -82,6 +82,14 @@ def wake_model(body):
     return model
 
 
+def wakes(body):
+    """What the wake models need to know about the site."""
+    at_sea = body.get('atSea', False)
+    if not isinstance(at_sea, bool):
+        raise BadInput('At sea must be true or false.')
+    return {'ti': number(body, 'ti', 'Turbulence intensity', 0.01, 0.5, default=0.10), 'at_sea': at_sea}
+
+
 def turbine(spec):
     """Checks a turbine selection and returns it unchanged."""
     if not isinstance(spec, dict):
@@ -101,13 +109,14 @@ def turbine(spec):
         raise BadInput('Hub height must be more than half the rotor diameter, or the blades would hit the ground.')
 
     if kind == 'customParametric':
-        number(params, 'ratedKw', 'Rated power', 0.1, 50_000)
-        cut_in, rated, cut_out = (
-            number(params, key, label, 0, 50)
-            for key, label in (('cutInMs', 'Cut-in speed'), ('ratedMs', 'Rated speed'), ('cutOutMs', 'Cut-out speed'))
-        )
-        if not cut_in < rated < cut_out:
-            raise BadInput('Wind speeds must increase: cut-in, then rated, then cut-out.')
+        rated = number(params, 'ratedKw', 'Rated power', 0.1, 50_000)
+        cut_in = number(params, 'cutInMs', 'Cut-in speed', 0, 50)
+        cut_out = number(params, 'cutOutMs', 'Cut-out speed', 0, 30)
+        if not cut_in < cut_out:
+            raise BadInput('The cut-out speed must be above the cut-in speed.')
+        # 30% of the wind's energy at cut-out: less than any turbine can take.
+        if rated * 1000 > 0.3 * 0.5 * 1.225 * math.pi / 4 * diameter ** 2 * cut_out ** 3:
+            raise BadInput('This rotor is too small to reach the rated power before cut-out.')
         return spec
 
     ws = _column(params, 'ws', 'Wind speed', 0, 100)

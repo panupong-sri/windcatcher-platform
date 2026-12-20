@@ -62,7 +62,8 @@ export function SiteFooter({ dark = false }: { dark?: boolean }) {
           <>
             <Title>Platform developer</Title>
             <Out href="https://github.com/panupong-sri">panupong-sri</Out>
-            {" — Open-source wind design tools"}
+            {" — "}
+            <Out href="https://github.com/panupong-sri/windcatcher-platform">Source code on GitHub</Out>
           </>
           <a href="/licenses.txt" className={link}>
             Software licences

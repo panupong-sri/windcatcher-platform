@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { WakeModelSelect } from "@/components/farm/WakeModelSelect";
+import { TURBULENCE_HINT, usesTurbulence, WakeModelSelect } from "@/components/farm/WakeModelSelect";
 import { SlowNotice } from "@/components/SlowNotice";
 import { AnnotatedCard } from "@/components/ui/blueprint";
 import { Button } from "@/components/ui/button";
@@ -82,8 +82,8 @@ export function GoalForm() {
             {siteMode === "point" && (
               <NumberField label="Longest side (× shortest side)" hint="Keeps the farm from becoming a strip kilometres long." value={goal.maxRatio} min={1} max={100} step={0.5} onChange={(maxRatio) => setGoal({ maxRatio })} />
             )}
-            <NumberField label="Turbulence intensity" hint={atSea ? "Assumed. The open sea is often near 0.06." : "Assumed. Open land is often near 0.1."} value={ti} min={0.03} max={0.3} step={0.01} onChange={setTi} />
             <WakeModelSelect value={farm.wakeModel} onChange={(wakeModel) => setFarm({ wakeModel })} />
+            <NumberField label="Turbulence intensity" disabled={!usesTurbulence(farm.wakeModel)} hint={`Assumed. ${TURBULENCE_HINT}`} value={ti} min={0.03} max={0.3} step={0.01} onChange={setTi} />
             <NumberField label={atSea ? "Build cost with fixed foundations ($/kW)" : "Build cost of a 2.5 MW turbine ($/kW)"} hint={atSea ? `World average at sea. The page adjusts it for ${floats ? "floating platforms" : "water depth"}.` : "Other sizes, rotors and towers follow from it."} value={goal.capex} min={200} max={10000} step={50} onChange={(capex) => setGoal({ capex })} />
             <NumberField label="Running cost ($/kW a year)" hint={floats ? "For fixed foundations. The page takes off 20% for floating ones, as in NREL's study." : undefined} value={goal.om} min={0} max={500} onChange={(om) => setGoal({ om })} />
             <NumberField label="Discount rate above inflation (%)" value={goal.rate} min={0} max={30} step={0.5} onChange={(rate) => setGoal({ rate })} />

@@ -20,14 +20,14 @@ const Y1 = 2.5;
 const NX1 = 240;
 const NY1 = 72;
 
-function singleField(model: WakeModelKey, ct: number): Float32Array {
+function singleField(model: WakeModelKey, ct: number, at: "land" | "sea"): Float32Array {
   const D = V80.diameterM;
   const out = new Float32Array(NX1 * NY1);
   for (let j = 0; j < NY1; j++) {
     const yD = Y1 - ((j + 0.5) / NY1) * 2 * Y1;
     for (let i = 0; i < NX1; i++) {
       const xD = X0 + ((i + 0.5) / NX1) * (X1 - X0);
-      out[j * NX1 + i] = ratioT(1 - wakeDeficit(model, ct, D, xD * D, Math.abs(yD) * D));
+      out[j * NX1 + i] = ratioT(1 - wakeDeficit(model, ct, D, xD * D, Math.abs(yD) * D, at));
     }
   }
   return out;
@@ -35,6 +35,7 @@ function singleField(model: WakeModelKey, ct: number): Float32Array {
 
 export function WakeModelFigure() {
   const [model, setModel] = useState<WakeModelKey>("NOJ");
+  const [at, setAt] = useState<"land" | "sea">("land");
   const [ws, setWs] = useState(8);
   const [sec, setSec] = useState(6);
   const D = V80.diameterM;
@@ -42,7 +43,7 @@ export function WakeModelFigure() {
 
   const nx = NX1;
   const ny = NY1;
-  const field = useMemo(() => singleField(model, ct), [model, ct]);
+  const field = useMemo(() => singleField(model, ct, at), [model, ct, at]);
 
   const W = 640;
   const mapX = 40;
@@ -59,6 +60,7 @@ export function WakeModelFigure() {
       controls={
         <>
           <Segmented label="Heatmap model" value={model} onChange={setModel} options={WAKE_MODELS.map((m) => ({ value: m.key, label: m.label }))} />
+          <Segmented label="Jensen's wake decay" value={at} onChange={setAt} options={[{ value: "land", label: "Land, 0.075" }, { value: "sea", label: "Sea, 0.05" }]} />
           <Range label="Free-stream speed" value={ws} min={4} max={20} step={0.5} digits={1} unit=" m/s" onChange={setWs} />
           <Range label="Cross-section at" value={sec} min={2} max={15} step={0.5} digits={1} unit=" D" onChange={setSec} />
         </>
@@ -67,11 +69,11 @@ export function WakeModelFigure() {
         <>
           <Stat label="V80 thrust Ct" value={fmt(ct, 2)} hint="from the real Ct curve" />
           {WAKE_MODELS.map((m) => (
-            <Stat key={m.key} label={`${m.label} @ ${fmt(sec, 1)}D`} value={fmt((1 - wakeDeficit(m.key, ct, D, sec * D, 0)) * 100, 0)} unit="% of U" />
+            <Stat key={m.key} label={`${m.label} @ ${fmt(sec, 1)}D`} value={fmt((1 - wakeDeficit(m.key, ct, D, sec * D, 0, at)) * 100, 0)} unit="% of U" />
           ))}
         </>
       }
-      caption="Top view, wind from the left. Jensen assumes a top-hat wake — the same deficit everywhere inside a straight-edged cone, nothing outside. The two Gaussian models spread the deficit as a bell curve: deeper on the centreline, softer at the edges, and wider. Raise the wind speed and Ct falls (the turbine pitches its blades), so every wake weakens — which is why wake losses shrink in strong winds. These far-wake models aren't meant for the first ~2 D (grey band) — Bastankhah's formula even saturates to a full stop there. Formulas re-implemented from PyWake's defaults; Larsen (GCL) runs only in the backend."
+      caption="Top view, wind from the left. Jensen assumes a top-hat wake — the same deficit everywhere inside a straight-edged cone, nothing outside. At sea the cone widens more slowly, so the wake stays strong for longer. The two Gaussian models spread the deficit as a bell curve: deeper on the centreline, softer at the edges, and wider. Raise the wind speed and Ct falls (the turbine pitches its blades), so every wake weakens — which is why wake losses shrink in strong winds. These far-wake models aren't meant for the first ~2 D (grey band) — Bastankhah's formula even saturates to a full stop there. Formulas re-implemented from PyWake with the simulator's settings. Larsen (GCL) is not drawn here."
     >
       <svg viewBox={`0 0 ${W} ${mapH + 80}`} style={figureMin(W)} className="block h-auto w-full max-sm:min-w-(--figure-min)" role="img" aria-label="Top-view wake heatmap behind one turbine">
         <ArrowDefs id="wm-arrow" color={C.ink} />
@@ -110,7 +112,7 @@ export function WakeModelFigure() {
             x: xd,
             title: `${fmt(xd, 1)} D downwind`,
             rows: WAKE_MODELS.map((m) => {
-              const v = xd > 0 ? 1 - wakeDeficit(m.key, ct, D, xd * D, 0) : 1;
+              const v = xd > 0 ? 1 - wakeDeficit(m.key, ct, D, xd * D, 0, at) : 1;
               return { label: m.label, value: `${fmt(v * 100, 0)}%`, color: MODEL_COLORS[m.key], y: v };
             }),
           })}
@@ -123,7 +125,7 @@ export function WakeModelFigure() {
               </text>
               <line x1={x(sec)} x2={x(sec)} y1={0} y2={ih} stroke={C.ink} strokeDasharray="3 3" opacity={0.5} />
               {WAKE_MODELS.map((m) => (
-                <path key={m.key} d={path(xs.map((xd) => [x(xd), y(1 - wakeDeficit(m.key, ct, D, xd * D, 0))]))} stroke={MODEL_COLORS[m.key]} strokeWidth={2} fill="none" />
+                <path key={m.key} d={path(xs.map((xd) => [x(xd), y(1 - wakeDeficit(m.key, ct, D, xd * D, 0, at))]))} stroke={MODEL_COLORS[m.key]} strokeWidth={2} fill="none" />
               ))}
             </>
           )}
@@ -142,7 +144,7 @@ export function WakeModelFigure() {
             x: r,
             title: `${fmt(r, 2)} D off-axis`,
             rows: WAKE_MODELS.map((m) => {
-              const v = 1 - wakeDeficit(m.key, ct, D, sec * D, Math.abs(r) * D);
+              const v = 1 - wakeDeficit(m.key, ct, D, sec * D, Math.abs(r) * D, at);
               return { label: m.label, value: `${fmt(v * 100, 0)}%`, color: MODEL_COLORS[m.key], y: v };
             }),
           })}
@@ -154,7 +156,7 @@ export function WakeModelFigure() {
                 rotor
               </text>
               {WAKE_MODELS.map((m) => (
-                <path key={m.key} d={path(rs.map((r) => [x(r), y(1 - wakeDeficit(m.key, ct, D, sec * D, Math.abs(r) * D))]))} stroke={MODEL_COLORS[m.key]} strokeWidth={2} fill="none" />
+                <path key={m.key} d={path(rs.map((r) => [x(r), y(1 - wakeDeficit(m.key, ct, D, sec * D, Math.abs(r) * D, at))]))} stroke={MODEL_COLORS[m.key]} strokeWidth={2} fill="none" />
               ))}
             </>
           )}

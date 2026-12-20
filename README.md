@@ -67,13 +67,13 @@ covers non-commercial sites and pauses at its monthly limit. Without a key, visi
 **After changing npm packages:** run `npm run licenses` to rebuild `public/licenses.txt`.
 
 **Atlas data:** the files in `public/atlas/` are built by `backend/scripts/build_atlas.py`. Run it with `layouts` and
-`turbines` after changing a wake model or turbine preset (a test fails until you do), or with `roses` to fetch the wind roses again.
+`sizes` after changing a wake model, and `wiki` and `turbines` too after changing a turbine (a test fails until you do), or with `roses` to fetch the wind roses again.
 `world` rebuilds the world map: it reads about 3 GB over the internet for an hour or so, keeps none of it, and writes about 1 MB.
 `thailand` rebuilds the Thailand maps (about 0.1 GB read, 3.5 MB written) and `farms` the comparison with real wind farms.
 Rerun `world` and `thailand` after changing the V80 or low-wind turbine. All three need `pip install -r requirements-dev.txt`.
 
 **Vercel size:** the API's packages must stay under 500 MB unpacked. After changing `requirements.txt`, run
-`.venv/bin/python scripts/check_size.py` in `backend/`. It was 375 MB in December 2026. The Atlas files don't count towards it.
+`.venv/bin/python scripts/check_size.py` in `backend/`. It was 376 MB in December 2026. The Atlas files don't count towards it.
 
 **Financial model:** `lib/finance/cashflow.ts` and the Excel formulas in `backend/app/services/financial_workbook.py` must
 give the same numbers. After changing the model, run `npx vitest run lib/finance -u`, then the backend tests, which recalculate the workbook.
@@ -86,12 +86,18 @@ give the same numbers. After changing the model, run `npx vitest run lib/finance
 The project is set up to run in one Vercel project. `vercel.json` defines two services: the Next.js site, and the
 Flask API under `/api`. Vercel Services is in beta.
 
-1. Push this folder to its own GitHub repository.
+1. Create an empty public repository called `windcatcher-platform` on GitHub (no README, licence or .gitignore), then push:
+
+   ```bash
+   git remote add origin https://github.com/panupong-sri/windcatcher-platform.git
+   git push -u origin main
+   ```
+
 2. In Vercel, choose Add New → Project and select the repository. Keep the project root and the detected settings.
 3. Add the environment variable `NEXT_PUBLIC_MAPTILER_KEY` with your MapTiler key. Don't set
    `NEXT_PUBLIC_API_BASE_URL`: the site uses `/api` by itself.
 4. If the API build is refused for its size, add `VERCEL_SUPPORT_LARGE_FUNCTIONS` with the value `1`. The Python
-   packages take about 375 MB of the 500 MB allowed.
+   packages take about 376 MB of the 500 MB allowed.
 5. In MapTiler, allow your Vercel address and `localhost`. The key is visible in the browser.
 
 **Wind data limits:** Open-Meteo's free API is for non-commercial use and allows 10,000 calls a day, 5,000 an hour and
@@ -106,8 +112,10 @@ the wind roses, and tells visitors when the limit is reached.
 - Speeds at 10 m and 100 m are extrapolated to hub height with a power law.
 - Energy is corrected for the site's mean air density at hub height, from the model's temperature and pressure. Power
   curves are taken to be for standard air (1.225 kg/m³).
-- Turbulence intensity is an assumption (10% unless you change it), not data for the site.
-- Energy includes wake losses only. Downtime and electrical losses are not included.
+- Wakes are an estimate. The default Jensen model uses a wake decay of 0.075 on land and 0.05 at sea; the four models differ by
+  2 to 4 points of wake loss for the same farm. Turbulence (assumed 10% on land, 6% at sea) only changes the Larsen model.
+- Custom turbines from headline numbers get curves estimated by PyWake, 1 to 10% off in our checks. A maker's table is better.
+- Energy is after wakes only. Downtime and electrical losses are taken off on the Financial page.
 - All turbines in a farm are the same type, on flat ground.
 - On a drawn site the farm size can be left blank. "The most" is then the largest farm under the wake loss limit, up to 60
   turbines, found to within about one turbine.

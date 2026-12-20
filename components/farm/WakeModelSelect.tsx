@@ -6,6 +6,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { listWakeModels } from "@/lib/apiClient";
 import type { WakeModelInfo } from "@/lib/types";
 
+/** The other models describe the air with constants of their own. */
+export const usesTurbulence = (wakeModel: string) => wakeModel === "GCL";
+export const TURBULENCE_HINT = "Only the Larsen model uses it.";
+
 export function WakeModelSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const [models, setModels] = useState<WakeModelInfo[]>([]);
 

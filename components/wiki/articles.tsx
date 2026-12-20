@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { WikiFormula } from "@/components/wiki/WikiFormula";
-import { H3, P, WikiCallout, WikiLink, WikiRefTable, WikiVars } from "@/components/wiki/WikiPrimitives";
+import { H3, P, Source, WikiCallout, WikiLink, WikiRefTable, WikiVars } from "@/components/wiki/WikiPrimitives";
 import { ShearFigure, WeibullFigure, WindRoseFigure, WindWorkflowDiagram } from "./figures/resource";
 import { AepFigure, PowerCurveFigure } from "./figures/turbine";
+import { FinanceExample } from "./figures/finance";
 import { FarmWakeFigure, Wake3DFigure, WakeModelFigure } from "./figures/wake";
 
 export type WikiArticle = {
@@ -108,9 +109,8 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           <em>from</em> the North, 90° from the East — matching PyWake&rsquo;s own convention.
         </WikiCallout>
         <WikiCallout variant="warn">
-          Open-Meteo doesn&rsquo;t provide turbulence intensity, so WindCatcher uses a fixed default
-          (10%) that you can override — clearly an assumption, not a measurement, and one of the bigger
-          sources of uncertainty in the wake simulation.
+          Open-Meteo doesn&rsquo;t provide turbulence intensity, so WindCatcher assumes 10% on land and 6% at sea. Only the Larsen
+          wake model uses it. You can change it when that model is chosen.
         </WikiCallout>
         <h3 className="mb-1 mt-4 font-heading text-base font-semibold text-ink-900">Reading the year</h3>
         <p className="text-sm text-ink-600">
@@ -134,25 +134,40 @@ export const WIKI_ARTICLES: WikiArticle[] = [
     content: (
       <>
         <p className="text-sm text-ink-600">
-          The turbine catalog is a curated set of{" "}
+          The catalog holds 11 turbines from{" "}
           <a href="https://topfarm.pages.windenergy.dtu.dk/PyWake/" target="_blank" rel="noopener" className="text-blueprint-600 hover:underline">
             PyWake
-          </a>{" "}
-          reference turbines, chosen because they install cleanly with no extra data files: the Vestas
-          V80 (2.0 MW, the Horns Rev 1 workhorse), the smaller Vestas V52 (850 kW), the IEA Task 37
-          reference turbine (3.35 MW), and DTU&rsquo;s 10 MW offshore reference design. You can also fit
-          a custom turbine from your own datasheet. Saved custom turbines stay in your browser.
+          </a>
+          , the simulation library of DTU Wind. Four are real or published designs. The other seven have curves that PyWake calculates
+          from rotor size and rated power.
         </p>
+        <WikiRefTable
+          head={["Turbine", "Rotor and hub", "Wind class", "What it is"]}
+          rows={[
+            ["Vestas V80, 2 MW", "80 m, 70 m", "I", "The turbine of the Horns Rev 1 sea wind farm"],
+            ["Vestas V52, 850 kW", "52 m, 44 m", "I", "A small, older turbine"],
+            ["DTU 10 MW", "178 m, 119 m", "I", "A published research design for the sea"],
+            ["IEA 3.35 MW", "130 m, 110 m", "III", "A research design for layout studies. Never recommended: its simplified curve gives too little energy in weak wind"],
+            ["Low-wind 3.35 MW", "130 m, 110 m", "III", "Generic. The same size as the IEA turbine, with a realistic curve"],
+            ["Generic 2, 4 and 6 MW, large rotor", "106, 148 and 182 m, on 90, 110 and 125 m towers", "III", "For weak wind"],
+            ["Generic 2, 4 and 6 MW, small rotor", "88, 124 and 152 m, on 80, 95 and 110 m towers", "II", "For medium wind"],
+          ]}
+        />
+        <H3>Your own turbine</H3>
+        <P>
+          Paste the maker&rsquo;s table of wind speed and power if you have it. With only headline numbers, PyWake estimates the curves
+          from the rotor, rated power, cut-in and cut-out, so the rated wind speed is a result and not something you enter. We compared such
+          estimates with the V80, V52 and DTU curves at a weak and a strong site: yearly energy was 1 to 10% off, usually too high.
+        </P>
 
         <h3 className="mb-1 mt-4 font-heading text-base font-semibold text-ink-900">Reading a power curve</h3>
         <p className="text-sm text-ink-600">
-          Every turbine&rsquo;s power output is a function of wind speed alone (at a given air density),
-          with three characteristic points:
+          At a given air density, a turbine&rsquo;s power depends on the wind speed. Three speeds matter most:
         </p>
         <WikiRefTable
           head={["Point", "Meaning"]}
           rows={[
-            ["Cut-in", "Minimum wind speed at which the turbine starts generating — below this, the rotor is feathered/parked"],
+            ["Cut-in", "Lowest wind speed at which the turbine makes power"],
             ["Rated", "Wind speed at which the turbine first reaches its rated (maximum) power output"],
             ["Cut-out", "Wind speed above which the turbine shuts down to protect itself from mechanical loads"],
           ]}
@@ -197,19 +212,43 @@ export const WIKI_ARTICLES: WikiArticle[] = [
         <WikiRefTable
           head={["Model", "Approach", "Notes"]}
           rows={[
-            ["Jensen (NOJ)", "Top-hat wake — deficit is uniform inside a linearly expanding cone", "Classic, fast, and simple — a solid default for a first pass"],
-            ["Bastankhah-Gaussian", "Gaussian (bell-curve) deficit profile across the wake", "Generally better near-wake accuracy than Jensen"],
-            ["Larsen (GCL)", "Analytical model from Risø/DTU", "Another widely used industry engineering model"],
-            ["IEA37 Simple Gaussian", "Simplified Gaussian model", "From the IEA Task 37 benchmark wind farm studies"],
+            ["Jensen (NOJ)", "The wake is a cone with the same wind speed all across it", "The oldest and simplest. The default"],
+            ["Bastankhah-Gaussian", "A bell curve: slowest in the middle, fading to the sides", "Closer to the measured shape of a wake"],
+            ["Larsen (GCL)", "A smooth profile from turbulence theory, by Risø/DTU", "The only one of the four that uses turbulence intensity"],
+            ["IEA37 Simple Gaussian", "The bell curve with a fixed starting width", "From the IEA Task 37 layout studies"],
           ]}
         />
         <WakeModelFigure />
-        <WikiCallout variant="tip">
-          These four all run standalone with no extra configuration. PyWake also ships models that
-          require a separately attached turbulence model (e.g. Niayifar-Gaussian) — left out of this
-          catalog to keep the picker simple, not because they&rsquo;re less valid.
-        </WikiCallout>
-
+        <H3>How fast a wake widens</H3>
+        <WikiFormula tex="\frac{\Delta v}{v} = \frac{1 - \sqrt{1 - C_t}}{(1 + 2k\,x/D)^2}" caption="Jensen: share of the wind speed lost, x metres behind a rotor of diameter D" />
+        <P>
+          The wake decay k decides how soon the wind recovers. WindCatcher uses 0.075 on land, the default of{" "}
+          <Source href="https://wasp.dtu.dk/software/wasp/wake-effect-model">DTU&rsquo;s WAsP</Source>, and 0.05 at sea, where the air is calmer
+          and wakes last longer. <Source href="https://wes.copernicus.org/articles/4/287/2019/">Duc et al. (2019)</Source> give these two as the usual
+          values, and WAsP advises no less than 0.04 at sea. PyWake&rsquo;s own default is 0.1, which gives smaller losses. The other three models keep
+          PyWake&rsquo;s settings, on land and at sea.
+        </P>
+        <H3>Adding wakes together</H3>
+        <P>
+          A turbine often stands in several wakes at once. Jensen and the two bell-curve models add the losses as the root of the sum of
+          squares, so a second wake hurts less than the first. Larsen adds them directly, which makes it stricter for large, dense farms.
+        </P>
+        <H3>The models disagree</H3>
+        <P>
+          The same 20 turbines of 3.35 MW, in 4 rows of 5, 7D between rows and 5D within them:
+        </P>
+        <WikiRefTable
+          head={["Site", "Mean wind", "Jensen", "Bastankhah", "Larsen", "IEA37"]}
+          rows={[
+            ["Huai Bong, on land", "5.2 m/s", "11.3%", "12.3%", "11.5%", "10.2%"],
+            ["Gulf of Thailand", "5.3 m/s", "15.4%", "14.7%", "16.1%", "11.8%"],
+            ["North Sea, off Denmark", "9.6 m/s", "5.2%", "5.1%", "6.5%", "3.9%"],
+          ]}
+        />
+        <P>
+          None of them is the right one everywhere. Treat the gap between them as part of the uncertainty. After choosing a design,
+          Wind Farm Design can check your layout with all four.
+        </P>
         <h3 className="mb-1 mt-4 font-heading text-base font-semibold text-ink-900">The wake map</h3>
         <p className="text-sm text-ink-600">
           The wake map in Wind Farm Design shows effective wind speed across the whole site for
@@ -242,13 +281,20 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           ]}
         />
         <AepFigure />
+        <P>
+          In practice the sum runs over every whole degree of wind direction and every whole m/s from 3 to 25, and the curve is read at the
+          site&rsquo;s air density. We compared this with the turbine&rsquo;s power in each of 26,000 real hours, for eight turbines at three
+          sites. The yearly energy was 0 to 4% lower than from the hours.
+        </P>
+        <WikiCallout variant="info">
+          AEP here is after wakes only. Repairs, cable losses and dirty blades come off later, on the Financial page (8% unless you change it).
+        </WikiCallout>
 
         <h3 className="mb-1 mt-4 font-heading text-base font-semibold text-ink-900">Capacity factor</h3>
         <WikiFormula tex="CF = \frac{AEP}{P_\text{rated} \times 8760\,\text{h}} \times 100\%" />
         <p className="text-sm text-ink-600">
-          The fraction of theoretical maximum continuous output actually achieved. Good onshore sites
-          typically run 25–40% capacity factor; offshore sites, with stronger and steadier wind, often
-          reach 45–55%.
+          The share of its full power a turbine makes on average. Wind farms on land finished in 2024 reach 34% on average worldwide (IRENA).
+          Weak-wind sites such as most of Thailand give less, and a large rotor for the same rated power gives more.
         </p>
 
         <h3 className="mb-1 mt-4 font-heading text-base font-semibold text-ink-900">Wake loss</h3>
@@ -256,7 +302,7 @@ export const WIKI_ARTICLES: WikiArticle[] = [
         <p className="text-sm text-ink-600">
           Computed both for the whole farm and per turbine — a turbine deep inside a farm, frequently
           downwind of others, shows a much higher wake loss than one on the upwind edge. This is the
-          single most useful number for judging whether a layout is packed too tightly.
+          clearest sign that a layout is packed too tightly.
         </p>
         <p className="mt-2 text-sm text-ink-600">
           It also changes through the year. Turbines in a line shelter each other only when the wind blows along that
@@ -269,10 +315,6 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           of every turbine in each real hour of three years, wakes included. The two totals differ a little, so the
           monthly figures are scaled to match the yearly energy. Daily power is left as it is.
         </p>
-        <WikiCallout variant="info">
-          Typical wake losses for a well-spaced onshore farm run 5–15% of the no-wake AEP; tightly packed
-          or unusually shaped sites can lose 20%+ for turbines in the most sheltered positions.
-        </WikiCallout>
       </>
     ),
   },
@@ -289,7 +331,7 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           generator uses three parameters:
         </p>
         <WikiRefTable
-          head={["Parameter", "Typical rule of thumb", "Why"]}
+          head={["Parameter", "Common starting point", "Why"]}
           rows={[
             ["Row spacing (downwind)", "5–9 D", "Gives the wake room to recover in speed before the next row"],
             ["Column spacing (crosswind)", "3–5 D", "Limits sideways wake overlap between neighbouring turbines"],
@@ -348,6 +390,17 @@ export const WIKI_ARTICLES: WikiArticle[] = [
             ["Position, drawn site", "The grid is shifted, and if too many turbines fit, those furthest from the middle are dropped"],
           ]}
         />
+        <P>
+          On a drawn site not every angle gets a full calculation. We tried all 36 angles in full for 33 layouts: the angle the search picked
+          lost 0.03 points more than the best one on average, and 0.4 at worst. The result is a very good layout, not a proven best one.
+        </P>
+        <H3>What power costs here</H3>
+        <WikiFormula tex="c = \frac{CAPEX \cdot \dfrac{r}{1-(1+r)^{-n}} + OPEX}{E}" caption="Cost per kWh: the build cost spread over n years at discount rate r, plus a year's upkeep, over a year's energy after wakes" />
+        <P>
+          On land the build cost per kW changes with the turbine&rsquo;s size, rotor and tower. At sea it changes with water depth, and every size
+          costs the same per kW, because the size study covers land only. This cost is for comparing designs. It uses average amounts of cable and road,
+          no price rises and no other losses, so <WikiLink to="/financial">Financial</WikiLink>, which prices the real layout, shows a higher one.
+        </P>
         <H3>Land used</H3>
         <P>
           Land is the outline around the outer turbines plus a setback, 1.1 times the tip height unless you change it.
@@ -386,7 +439,7 @@ export const WIKI_ARTICLES: WikiArticle[] = [
         <WikiCallout variant="warn">
           Turbines closer than about 5D wear out faster in each other&rsquo;s wakes. That is not calculated, so the
           turbine maker must approve a close spacing. The whole site gets the wind of one point. Hills, roads, houses, noise limits, grid connection and land
-          prices are not included. Costs are estimates by turbine size for farms on land, and the wind classes of the
+          prices are not included. The wind classes of the
           generic turbines are our assumption. Use the result to compare designs, not to buy turbines.
         </WikiCallout>
         <P>
@@ -485,6 +538,22 @@ export const WIKI_ARTICLES: WikiArticle[] = [
         <P>
           A small farm near the coast can skip the platform: choose the substation on shore, and the circuits run straight to land.
         </P>
+        <H3>An example</H3>
+        <P>The page&rsquo;s own calculation for a farm of about 30 MW, with every starting value left alone.</P>
+        <FinanceExample />
+        <H3>Where the starting values come from</H3>
+        <WikiRefTable
+          head={["Value", "Start", "Source"]}
+          rows={[
+            ["Price", "฿3.1014 per kWh, fixed", "Thailand's wind tariff for 2022 to 2030, made for land. We found none for the sea"],
+            ["Power Development Fund", "฿0.01 per kWh", "A news report. Check it with the regulator (ERC)"],
+            ["Tax", "20%, after 8 years without", "Thailand's company tax, and what BOI promotion can give. Check the current notice"],
+            ["Loan", "70% at 5.5% for 15 years", "Our assumption"],
+            ["Other losses and ageing", "8%, then 0.5% a year", "Our assumption, used at sea too, where repairs take longer"],
+            ["Uncertainty", "10%", "Our assumption. It only matters for P75 and P90"],
+            ["Inflation, exchange rate", "2%, ฿34 to the dollar", "Our assumption"],
+          ]}
+        />
         <H3>Returns</H3>
         <WikiFormula tex="0 = \sum_{y=0}^{N} \frac{CF_y}{(1+IRR)^y}" caption="The IRR is the yearly rate at which money out equals money back" />
         <WikiRefTable
@@ -515,6 +584,50 @@ export const WIKI_ARTICLES: WikiArticle[] = [
     ),
   },
   {
+    id: "w-trust",
+    title: "How Far to Trust the Numbers",
+    tagline: "What was checked, what was not, and what is left out.",
+    section: "Reference",
+    content: (
+      <>
+        <P>
+          WindCatcher is for comparing sites and designs early on. It is not a replacement for a year of wind measurements, a licensed
+          energy study or quotes from makers.
+        </P>
+        <H3>What we checked</H3>
+        <WikiRefTable
+          head={["Part", "Compared with", "Result"]}
+          rows={[
+            ["Yearly energy", "Power in 26,000 real hours, 8 turbines at 3 sites", "0 to 4% lower than the hours"],
+            ["Custom turbines from headline numbers", "Curves of 3 real turbines at 2 sites", "1 to 10% off, usually too high"],
+            ["Best angle, open land", "Turning the farm and simulating it again", "The same"],
+            ["Best angle, drawn site", "All 36 angles in full, 33 layouts", "0.03 points of wake loss off on average, 0.4 at worst"],
+            ["Project IRR, owners' IRR and loan cover", "The cash flow written a second time, 5 farms", "The same"],
+            ["Excel file", "Its formulas, recalculated in our tests", "The same as the page"],
+          ]}
+        />
+        <H3>What we did not check</H3>
+        <P>
+          We have not compared a simulated farm with its measured production. The Atlas does set its wind map beside the output of real Thai farms, and at some of
+          them it is far off. The wake models disagree by 2 to 4 points for the same farm, as the
+          table in <WikiLink to="w-wake-models">Wake Deficit Models</WikiLink> shows.
+        </P>
+        <H3>The largest unknowns</H3>
+        <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink-600">
+          <li>The wind. It comes from a weather model with 9 km cells and three years of data. Hills, coasts and forests near the site are not seen. Power grows with about the cube of the wind speed below rated, so a small error in wind is a large one in energy.</li>
+          <li>The whole farm gets the wind of one point, on flat ground.</li>
+          <li>Build costs are world averages, not Thai quotes. At sea the effect of depth is rough.</li>
+          <li>The price at sea. We found no Thai tariff for it.</li>
+          <li>Roads, houses, noise, shipping, nature areas and grid capacity are not checked.</li>
+          <li>Wear from wakes when turbines stand closer than about 5D.</li>
+        </ul>
+        <P>
+          The Atlas lists every data source and its licence under <WikiLink to="/#sources">Sources</WikiLink>.
+        </P>
+      </>
+    ),
+  },
+  {
     id: "w-glossary",
     title: "Glossary",
     tagline: "Quick reference for terms used throughout WindCatcher.",
@@ -531,6 +644,22 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           ["AEP", "Annual energy production — total expected energy output over one year"],
           ["Capacity factor", "AEP ÷ (rated power × 8760 h) — how much of the theoretical maximum was actually achieved"],
           ["Wake loss", "AEP lost to wake effects, versus the no-wake (free-stream) AEP"],
+          ["Wake decay (k)", "How fast a Jensen wake widens and recovers: 0.075 on land, 0.05 at sea"],
+          ["Turbulence intensity", "How gusty the wind is: the spread of its speed over its mean. Used by the Larsen model only"],
+          ["D", "Rotor diameter. 5D between turbines means five rotor diameters"],
+          ["Setback", "Distance kept between the turbines and the edge of the site"],
+          ["Wind class", "IEC rating of the wind a turbine is built for, from I (strong) to III (weak)"],
+          ["Circuit", "A group of turbines on one cable to the substation, up to a set MW"],
+          ["Substation", "Where the circuits meet and the voltage is raised for the grid"],
+          ["Export cable", "Subsea cable from an offshore substation to the shore"],
+          ["Fixed and floating", "Foundations standing on the seabed, here down to 60 m, or anchored platforms in deeper water"],
+          ["CAPEX", "Build cost, paid once"],
+          ["OPEX", "Running cost, paid every year"],
+          ["IRR", "Yearly return at which money out equals money back. For the whole project, or for the owners after the loan"],
+          ["NPV", "What a project adds in today's money above the return you want"],
+          ["LCOE", "The flat price per kWh that covers all costs"],
+          ["DSCR", "Loan cover: the cash of a year over the loan payment due that year"],
+          ["P50, P75, P90", "Yearly energy that is passed with a chance of 50, 75 or 90%"],
         ]}
       />
     ),

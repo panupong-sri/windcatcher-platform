@@ -57,7 +57,7 @@ def weather(monkeypatch):
 
 V80 = {'kind': 'preset', 'name': 'V80'}
 PARAMETRIC = {'kind': 'customParametric', 'name': 'Mine', 'params': {
-    'ratedKw': 3000, 'rotorDiameterM': 120, 'hubHeightM': 100, 'cutInMs': 3, 'ratedMs': 12, 'cutOutMs': 25}}
+    'ratedKw': 3000, 'rotorDiameterM': 120, 'hubHeightM': 100, 'cutInMs': 3, 'cutOutMs': 25}}
 TABLE = {'kind': 'customTable', 'name': 'Mine', 'params': {
     'rotorDiameterM': 120, 'hubHeightM': 100, 'ws': [3, 8, 12, 25], 'powerKw': [0, 1200, 3000, 3000]}}
 
@@ -160,7 +160,9 @@ def changed(spec, **params):
     ({'turbine': {'kind': 'preset', 'name': 'nope'}}, 'Unknown turbine'),
     ({'turbine': {'kind': 'preset', 'name': ['V80']}}, 'Unknown turbine'),
     ({'turbine': changed(PARAMETRIC, hubHeightM=50)}, 'Hub height'),
-    ({'turbine': changed(PARAMETRIC, ratedMs=30)}, 'must increase'),
+    ({'turbine': changed(PARAMETRIC, cutInMs=26)}, 'above the cut-in'),
+    ({'turbine': changed(PARAMETRIC, rotorDiameterM=20)}, 'rotor is too small'),
+    ({'atSea': 'yes'}, 'At sea'),
     ({'turbine': changed(TABLE, ws=[3, 3, 12, 25])}, 'must increase'),
     ({'turbine': changed(TABLE, ws=[3, 8])}, 'same columns'),
     ({'turbine': changed(TABLE, powerKw=[0, 0, 0, 0])}, 'above zero'),
@@ -228,6 +230,49 @@ def test_air_density(client, weather, spec):
         assert np.allclose(power[above], plain[above])
 
 
+@pytest.mark.parametrize('name', ['V80', 'DTU10MW'])
+@pytest.mark.parametrize('mean', [5, 9])
+def test_a_custom_turbine_works_like_the_real_one(client, weather, name, mean):
+    resource = wind_resource.get_wind_resource(55.5, 7.9, 100)
+    resource = {**resource, 'sectors': [{'dirDeg': 0, 'freqPct': 100, 'weibullA': mean / 0.886, 'weibullK': 2}]}
+    real, spec, _ = build_turbine_from_spec({'kind': 'preset', 'name': name})
+    custom, made, _ = build_turbine_from_spec(
+        {'kind': 'customParametric', 'name': 'Mine', 'params': {**spec, 'cutInMs': 4, 'cutOutMs': 25, 'ratedMs': 99}})
+    assert annual_energy_gwh(resource, custom) == pytest.approx(annual_energy_gwh(resource, real), rel=0.1)
+    assert made['ratedKw'] == spec['ratedKw'] and 10 < made['ratedMs'] < 16
+    # Thrust falls once the turbine runs at full power, so wakes weaken in strong wind.
+    assert custom.ct(18) == pytest.approx(float(real.ct(18)), abs=0.05)
+    table = {'rotorDiameterM': spec['rotorDiameterM'], 'hubHeightM': spec['hubHeightM'], 'ws': [3, 8, 13, 25],
+             'powerKw': [float(p) / 1000 for p in real.power(np.array([3, 8, 13, 25]))]}
+    pasted, *_ = build_turbine_from_spec({'kind': 'customTable', 'name': 'Mine', 'params': table})
+    for ws in (6, 10, 18):
+        assert pasted.ct(ws) == pytest.approx(float(real.ct(ws)), abs=0.12)
+
+
+def test_wakes_last_longer_at_sea_and_turbulence_only_moves_larsen(client, weather):
+    def loss(**changes):
+        return client.post('/simulate', json=farm(layout=ROW, **changes)).get_json()['wakeLossPct']
+
+    assert loss(atSea=True) > loss() * 1.1
+    for model in ('NOJ', 'Bastankhah', 'IEA37Gaussian'):
+        assert loss(wakeModel=model, ti=0.05) == loss(wakeModel=model, ti=0.15)
+    assert loss(wakeModel='GCL', ti=0.05) > loss(wakeModel='GCL', ti=0.15)
+    assert loss(wakeModel='GCL') == loss(wakeModel='GCL', atSea=True)
+
+
+def test_every_route_knows_the_farm_is_at_sea(client, weather):
+    grid = [{'x': 400 * (i % 3), 'y': 400 * (i // 3)} for i in range(9)]
+    site = [{'x': x, 'y': y} for x, y in ((-900, -900), (1700, -900), (1700, 1700), (-900, 1700))]
+    base = {'layout': grid, 'ws': 9, 'wd': 270, 'boundary': site, 'home': grid, 'targetMw': 8, 'lossLimit': 8,
+            'pattern': 'square', 'spacingD': 5, 'turnDeg': 0, 'count': 4}
+    for path, key in (('/simulate', 'wakeLossPct'), ('/flow-map', 'wakeLossPct'), ('/flow-volume', 'wakeLossPct'),
+                      ('/optimize/turbine', 'options'), ('/optimize/limit', 'tried'), ('/optimize/spacing', 'turns'),
+                      ('/optimize/improve', 'startLossPct'), ('/optimize/check', 'NOJ')):
+        land, sea = (client.post(path, json=farm(**base, atSea=at_sea)) for at_sea in (False, True))
+        assert land.status_code == sea.status_code == 200, path
+        assert land.get_json()[key] != sea.get_json()[key], path
+
+
 def test_air_density_from_weather():
     def rho(t, p, hub=0):
         return wind_resource._air_density({'temperature_2m': [t, None], 'surface_pressure': [p, None]}, hub)
@@ -274,8 +319,8 @@ def test_hours_from_the_table_match_the_wake_model(client, weather, model):
     df, *_ = wind_resource.hourly_wind(55.5, 7.9, 70)
     df = df.iloc[:1500]
     wt, _spec, _curve = build_turbine_from_spec(V80)
-    kw, _free = site_details._hourly_power(df, resource, wt, ROW, model, 0.1)
-    exact = pywake_calc.build_wf_model(model, pywake_calc.build_site(resource), wt)(
+    kw, _free = site_details._hourly_power(df, resource, wt, ROW, model, 0.1, True)
+    exact = pywake_calc.build_wf_model(model, pywake_calc.build_site(resource), wt, at_sea=True)(
         [0, 400, 800], [0, 0, 0], wd=df['wd'].to_numpy(), ws=df['ws'].to_numpy(), time=np.arange(len(df)),
         Air_density=resource['airDensity']).Power.values / 1000
     assert kw.sum() == pytest.approx(exact.sum(), rel=0.005)

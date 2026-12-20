@@ -64,9 +64,9 @@ PRESETS = {
 }
 
 
-def _generic(name, diameter, hub, kw):
+def _generic(name, diameter, hub, kw, cut_in=3, cut_out=25):
     from py_wake.wind_turbines.generic_wind_turbines import GenericWindTurbine
-    return GenericWindTurbine(name, diameter, hub, kw, turbulence_intensity=0.10, ws_cutin=3, ws_cutout=25)
+    return GenericWindTurbine(name, diameter, hub, kw, turbulence_intensity=0.10, ws_cutin=cut_in, ws_cutout=cut_out)
 
 
 def _low_wind():
@@ -143,50 +143,12 @@ def list_presets():
     return out
 
 
-# Generic Ct shape (fraction of cut-in/rated/cut-out) used when the user
-# only supplies a power curve, not a thrust curve — a typical modern
-# pitch-regulated turbine: near-constant high Ct through region 2, tapering
-# off as pitch control sheds thrust approaching rated, low Ct beyond.
-_GENERIC_CT_WS_FRAC = [0.0, 0.05, 0.35, 0.75, 1.0, 1.15, 10.0]
-_GENERIC_CT_VAL = [0.10, 0.80, 0.80, 0.70, 0.45, 0.15, 0.10]
-
-
-def _generic_ct_curve(ws, cut_in, rated, cut_out):
-    span = max(cut_out - cut_in, 1e-6)
-    frac = np.clip((ws - cut_in) / span, 0, None)
-    return np.interp(frac, _GENERIC_CT_WS_FRAC, _GENERIC_CT_VAL)
-
-
-def build_parametric_turbine(name, rated_kw, rotor_diameter_m, hub_height_m, cut_in_ms, rated_ms, cut_out_ms):
-    """Generate a smooth power curve from headline spec numbers: a cubic
-    ramp through region 2 (cut-in -> rated), flat at rated power through
-    cut-out, zero outside — the standard simplified turbine model."""
-    ws = _WS_SAMPLE
-    power_kw = np.zeros_like(ws)
-    region2 = (ws >= cut_in_ms) & (ws < rated_ms)
-    power_kw[region2] = rated_kw * ((ws[region2] - cut_in_ms) / (rated_ms - cut_in_ms)) ** 3
-    region3 = (ws >= rated_ms) & (ws <= cut_out_ms)
-    power_kw[region3] = rated_kw
-    ct = _generic_ct_curve(ws, cut_in_ms, rated_ms, cut_out_ms)
-    ct[ws < cut_in_ms] = 0.0
-    ct[ws > cut_out_ms] = 0.0
-
-    wt = WindTurbine(
-        name=name or 'Custom turbine',
-        diameter=rotor_diameter_m,
-        hub_height=hub_height_m,
-        powerCtFunction=PowerCtTabular(ws, power_kw, 'kW', ct),
-    )
-    spec = {
-        'ratedKw': round(float(rated_kw), 1),
-        'rotorDiameterM': round(float(rotor_diameter_m), 1),
-        'hubHeightM': round(float(hub_height_m), 1),
-        'cutInMs': round(float(cut_in_ms), 2),
-        'ratedMs': round(float(rated_ms), 2),
-        'cutOutMs': round(float(cut_out_ms), 2),
-    }
-    curve = {'ws': ws.round(2).tolist(), 'powerKw': power_kw.round(2).tolist(), 'ct': ct.round(4).tolist()}
-    return wt, spec, curve
+def build_parametric_turbine(name, rated_kw, rotor_diameter_m, hub_height_m, cut_in_ms, cut_out_ms):
+    """A turbine from its headline numbers. PyWake works out the curves from the
+    rotor and the rated power, so the rated wind speed is a result."""
+    wt = _generic(name or 'Custom turbine', rotor_diameter_m, hub_height_m, rated_kw, cut_in_ms, cut_out_ms)
+    spec, curve = _curve_and_spec(wt)
+    return wt, {**spec, 'ratedKw': round(float(rated_kw), 1), 'cutInMs': round(float(cut_in_ms), 2), 'cutOutMs': round(float(cut_out_ms), 2)}, curve
 
 
 def build_table_turbine(name, rotor_diameter_m, hub_height_m, ws_table, power_kw_table, ct_table=None):
@@ -196,10 +158,13 @@ def build_table_turbine(name, rotor_diameter_m, hub_height_m, ws_table, power_kw
     if ct_table:
         ct = np.asarray(ct_table, dtype=float)
     else:
-        cut_in = float(ws[power_kw > 0][0]) if (power_kw > 0).any() else float(ws[0])
-        rated_ws = float(ws[np.argmax(power_kw)])
-        cut_out = float(ws[-1])
-        ct = _generic_ct_curve(ws, cut_in, rated_ws, cut_out)
+        # The thrust of a generic turbine with the same rotor and rated power. Thrust
+        # bends more than power, so a table with few rows needs points in between.
+        start = max(int(np.argmax(power_kw > 0)) - 1, 0)
+        like = _generic('', rotor_diameter_m, hub_height_m, float(power_kw.max()), float(ws[start]), float(ws[-1]) + 1)
+        fine = np.union1d(ws, np.arange(ws[0], ws[-1], 0.25))
+        ws, power_kw = fine, np.interp(fine, ws, power_kw)
+        ct = np.asarray(like.ct(ws), dtype=float)
 
     wt = WindTurbine(
         name=name or 'Custom turbine',
@@ -258,7 +223,7 @@ def _build(spec):
         return build_parametric_turbine(
             spec.get('name', 'Custom turbine'),
             float(p['ratedKw']), float(p['rotorDiameterM']), float(p['hubHeightM']),
-            float(p['cutInMs']), float(p['ratedMs']), float(p['cutOutMs']),
+            float(p['cutInMs']), float(p['cutOutMs']),
         )
     if kind == 'customTable':
         p = spec['params']

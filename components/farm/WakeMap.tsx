@@ -7,7 +7,7 @@ import { directionName } from "@/lib/siteInsight";
 import type { LayoutPoint, TurbineSelection } from "@/lib/types";
 import { useFlowMap } from "@/lib/useFlowMap";
 
-export type FarmCase = { location: { lat: number; lon: number }; years: number; ti: number; turbine: TurbineSelection; layout: LayoutPoint[]; wakeModel: string };
+export type FarmCase = { location: { lat: number; lon: number }; years: number; ti: number; atSea: boolean; turbine: TurbineSelection; layout: LayoutPoint[]; wakeModel: string };
 
 /** Wind speed across the farm for one wind speed and direction. */
 export function WakeMap({ farm, ws, wd, onWs, onWd, selectedId, onSelect }: { farm: FarmCase; ws: number; wd: number; onWs: (v: number) => void; onWd: (v: number) => void; selectedId: number | null; onSelect: (id: number) => void }) {

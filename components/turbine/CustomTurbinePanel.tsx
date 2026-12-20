@@ -15,18 +15,16 @@ const PARAM_FIELDS: { key: keyof ParamState; label: string; placeholder: string;
   { key: "rotorDiameterM", label: "Rotor diameter (m)", placeholder: "120", step: "1" },
   { key: "hubHeightM", label: "Hub height (m)", placeholder: "100", step: "1" },
   { key: "cutInMs", label: "Cut-in speed (m/s)", placeholder: "3", step: "0.1" },
-  { key: "ratedMs", label: "Rated speed (m/s)", placeholder: "12", step: "0.1" },
   { key: "cutOutMs", label: "Cut-out speed (m/s)", placeholder: "25", step: "0.1" },
 ];
 
-type ParamState = { ratedKw: string; rotorDiameterM: string; hubHeightM: string; cutInMs: string; ratedMs: string; cutOutMs: string };
+type ParamState = { ratedKw: string; rotorDiameterM: string; hubHeightM: string; cutInMs: string; cutOutMs: string };
 
 const DEFAULT_PARAMS: ParamState = {
   ratedKw: "3000",
   rotorDiameterM: "120",
   hubHeightM: "100",
   cutInMs: "3",
-  ratedMs: "12",
   cutOutMs: "25",
 };
 
@@ -58,7 +56,7 @@ export function CustomTurbinePanel({
     if (mode === "parametric") {
       const nums = Object.fromEntries(
         Object.entries(params).map(([k, v]) => [k, parseFloat(v)])
-      ) as unknown as { ratedKw: number; rotorDiameterM: number; hubHeightM: number; cutInMs: number; ratedMs: number; cutOutMs: number };
+      ) as unknown as { ratedKw: number; rotorDiameterM: number; hubHeightM: number; cutInMs: number; cutOutMs: number };
       if (Object.values(nums).some((v) => Number.isNaN(v))) return null;
       return { kind: "customParametric", name, params: nums };
     }
@@ -206,6 +204,7 @@ export function CustomTurbinePanel({
                 />
               </div>
             ))}
+            <p className="col-span-full text-xs text-ink-500">The power curve is an estimate from the rotor and rated power. A table from the maker is more exact.</p>
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -227,7 +226,7 @@ export function CustomTurbinePanel({
                 rows={6}
                 className="w-full border border-paper-200 bg-card p-2 font-mono text-xs"
               />
-              <p className="mt-0.5 text-xs text-ink-400">Ct is optional — a generic thrust curve is assumed if omitted.</p>
+              <p className="mt-0.5 text-xs text-ink-400">Ct is optional. Without it, the thrust of a similar turbine is used.</p>
             </div>
           </div>
         )}

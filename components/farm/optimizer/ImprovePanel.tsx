@@ -32,7 +32,7 @@ function currentCase(): OptimizerCase | null {
   if (!location || !turbineSelection) return null;
   const drawn = siteMode === "polygon" && corners.length >= 3 && !outlineProblem(corners);
   return {
-    lat: location.lat, lon: location.lon, years, ti, turbine: turbineSelection, wakeModel: farm.wakeModel,
+    lat: location.lat, lon: location.lon, years, ti, atSea: goal.depthM != null, turbine: turbineSelection, wakeModel: farm.wakeModel,
     setbackTips: goal.setbackTips, boundary: drawn ? toMetres(corners, location) : undefined,
   };
 }

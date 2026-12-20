@@ -59,7 +59,6 @@ export type CustomParametricParams = {
   rotorDiameterM: number;
   hubHeightM: number;
   cutInMs: number;
-  ratedMs: number;
   cutOutMs: number;
 };
 
@@ -187,6 +186,8 @@ export type SimulateParams = {
   lon: number;
   years?: number;
   ti?: number;
+  /** Wakes last longer at sea. */
+  atSea?: boolean;
   turbine: TurbineSelection;
   layout: LayoutPoint[];
   wakeModel: string;
@@ -215,6 +216,8 @@ export type FlowMapParams = {
   lon: number;
   years?: number;
   ti?: number;
+  /** Wakes last longer at sea. */
+  atSea?: boolean;
   turbine: TurbineSelection;
   layout: LayoutPoint[];
   wakeModel: string;
@@ -292,6 +295,7 @@ export type OptimizerCase = {
   lon: number;
   years: number;
   ti: number;
+  atSea: boolean;
   turbine: TurbineSelection;
   wakeModel: string;
   /** Distance to the site edge, in tip heights. */

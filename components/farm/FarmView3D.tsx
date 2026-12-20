@@ -14,6 +14,7 @@ type Props = {
   location: Location;
   years: number;
   ti: number;
+  atSea: boolean;
   turbine: TurbineSelection;
   turbineDetail: TurbineDetail;
   layout: LayoutPoint[];
@@ -54,7 +55,7 @@ export function FarmView3D(props: Props) {
   return <div ref={box}>{loaded ? <WakeScene {...props} active={near} /> : <div className="h-[64vh] min-h-[520px] border border-paper-200 bg-paper-50" />}</div>;
 }
 
-function WakeScene({ location, years, ti, turbine, turbineDetail, layout, wakeModel, resource, active }: Props & { active: boolean }) {
+function WakeScene({ location, years, ti, atSea, turbine, turbineDetail, layout, wakeModel, resource, active }: Props & { active: boolean }) {
   const wheelZoom = useRef(false);
   const [ws, setWs] = useState(() => startWind(resource).ws);
   const [wd, setWd] = useState(() => startWind(resource).wd);
@@ -69,6 +70,7 @@ function WakeScene({ location, years, ti, turbine, turbineDetail, layout, wakeMo
     location,
     years,
     ti,
+    atSea,
     turbine,
     layout,
     wakeModel,

@@ -50,7 +50,7 @@ it("turns the farm clockwise", () => {
 
 it("draws the wake downwind only", () => {
   const speedLost = wakeField(farm, "NOJ", [[0, 0]], 270);
-  expect(speedLost(5, 0)).toBeCloseTo(0.138, 2);
+  expect(speedLost(5, 0)).toBeCloseTo(0.184, 2);
   expect(speedLost(-5, 0)).toBe(0);
   expect(speedLost(5, 6)).toBe(0);
 });

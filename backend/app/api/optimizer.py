@@ -22,7 +22,7 @@ class Case:
         self.where = inputs.site(body)
         spec = inputs.turbine(body.get('turbine'))
         self.wake_model = inputs.wake_model(body)
-        self.ti = inputs.number(body, 'ti', 'Turbulence intensity', 0.01, 0.5, default=0.10)
+        self.wakes = inputs.wakes(body)
         self.corners = inputs.boundary(body)
         self.wind_turbine, self.spec, _curve = build_turbine_from_spec(spec)
         self.setback = inputs.setback(body, self.spec)
@@ -31,8 +31,8 @@ class Case:
         lat, lon, years = self.where
         return get_wind_resource(lat, lon, self.spec['hubHeightM'], years=years)
 
-    def farm(self):
-        return farm_optimizer.Farm(self.load(), self.wind_turbine, self.wake_model, self.ti)
+    def farm(self, resource=None):
+        return farm_optimizer.Farm(resource or self.load(), self.wind_turbine, self.wake_model, **self.wakes)
 
 
 def _points(body, key='layout'):
@@ -45,8 +45,9 @@ def turbine():
     body = inputs.json_body()
     case = Case(body)
     target_mw = inputs.number(body, 'targetMw', 'Farm size', 0.1, 1000)
+    resource = case.load()
     return jsonify(farm_optimizer.search(
-        case.load(), case.wind_turbine, case.spec, case.wake_model, case.ti, target_mw, case.setback, case.corners))
+        case.farm(resource), case.spec, resource['meanWindSpeed'], target_mw, case.setback, case.corners))
 
 
 @bp.route('/optimize/limit', methods=['POST'])
@@ -98,4 +99,4 @@ def check():
     body = inputs.json_body()
     case = Case(body)
     xy = _points(body)
-    return jsonify(farm_optimizer.check(case.load(), case.wind_turbine, case.ti, xy))
+    return jsonify(farm_optimizer.check(case.load(), case.wind_turbine, xy=xy, **case.wakes))

@@ -8,7 +8,7 @@ import { SiteType } from "@/components/location/SiteType";
 import { SlowNotice } from "@/components/SlowNotice";
 import { TurbinePicker } from "@/components/turbine/TurbinePicker";
 import { LayoutDesigner, MAX_TURBINES } from "@/components/farm/LayoutDesigner";
-import { WakeModelSelect } from "@/components/farm/WakeModelSelect";
+import { TURBULENCE_HINT, usesTurbulence, WakeModelSelect } from "@/components/farm/WakeModelSelect";
 import { FarmView3D } from "@/components/farm/FarmView3D";
 import { CompareTurbines, useDesigns } from "@/components/farm/optimizer/CompareTurbines";
 import { CompareLayouts } from "@/components/farm/optimizer/CompareLayouts";
@@ -34,6 +34,7 @@ export default function WindFarmDesignPage() {
   const { location, years, ti, turbineSelection, turbineDetail, farm, farmResult, selectedFarmTurbineId, setTi, setTurbine, setFarm, setFarmResult, setSelectedFarmTurbineId, designMode, setDesignMode, applied, siteMode, corners, goal } =
     useWindCatcherStore();
 
+  const atSea = goal.depthM != null;
   const [changingTurbine, setChangingTurbine] = useState(false);
   const [simLoading, setSimLoading] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
@@ -53,6 +54,7 @@ export default function WindFarmDesignPage() {
         lon: location.lon,
         years,
         ti,
+        atSea,
         turbine: turbineSelection,
         layout: farm.layout,
         wakeModel: farm.wakeModel,
@@ -65,6 +67,7 @@ export default function WindFarmDesignPage() {
         now.location !== location ||
         now.turbineSelection !== turbineSelection ||
         now.ti !== ti ||
+        (now.goal.depthM != null) !== atSea ||
         now.siteMode !== siteMode ||
         now.goal.setbackTips !== goal.setbackTips ||
         now.farm.layout !== farm.layout ||
@@ -189,7 +192,8 @@ export default function WindFarmDesignPage() {
               <Label htmlFor="farm-ti" className="mb-1 text-xs font-normal">
                 Turbulence intensity (assumed)
               </Label>
-              <Input id="farm-ti" type="number" step="0.01" min={0.03} max={0.3} value={ti} onChange={(e) => setTi(Number(e.target.value))} />
+              <Input id="farm-ti" type="number" step="0.01" min={0.03} max={0.3} value={ti} disabled={!usesTurbulence(farm.wakeModel)} onChange={(e) => setTi(Number(e.target.value))} />
+              <p className="mt-1 text-xs text-ink-500">{TURBULENCE_HINT}</p>
             </div>
           </div>
           <Button
@@ -223,7 +227,7 @@ export default function WindFarmDesignPage() {
               selectedTurbineId={selectedFarmTurbineId}
               onSelectTurbine={setSelectedFarmTurbineId}
               spec={turbineDetail.spec}
-              farm={{ location, years, ti, turbine: turbineSelection, layout: farm.layout, wakeModel: farm.wakeModel }}
+              farm={{ location, years, ti, atSea, turbine: turbineSelection, layout: farm.layout, wakeModel: farm.wakeModel }}
             />
             <Link href="/financial" className="group flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border border-wind-500 bg-wind-50 p-4 text-sm hover:bg-wind-100">
               <span className="text-ink-700">What would this farm cost, and what would it earn?</span>
@@ -248,6 +252,7 @@ export default function WindFarmDesignPage() {
             location={location}
             years={years}
             ti={ti}
+            atSea={atSea}
             turbine={turbineSelection}
             turbineDetail={turbineDetail}
             layout={farm.layout}

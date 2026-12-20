@@ -119,6 +119,7 @@ function Study({ viewed, option }: { viewed: Design; option: LayoutOption }) {
   const { location, siteMode, corners, years, goal, foundWith } = useWindCatcherStore();
   const { count } = viewed.candidate.search;
   const drawn = siteMode === "polygon";
+  const atSea = goal.depthM != null;
   const key = `${viewed.id} ${option.pattern} ${option.spacingD} ${option.turnDeg}`;
   const [asked, setAsked] = useState<string | null>(null);
   const [got, setGot] = useState<{ key: string; study?: SpacingStudy; error?: string } | null>(null);
@@ -128,14 +129,14 @@ function Study({ viewed, option }: { viewed: Design; option: LayoutOption }) {
     () =>
       location && foundWith
         ? {
-            lat: location.lat, lon: location.lon, years, ...foundWith,
+            lat: location.lat, lon: location.lon, years, ...foundWith, atSea,
             turbine: viewed.candidate.selection,
             setbackTips: goal.setbackTips,
             boundary: drawn ? toMetres(corners, location) : undefined,
             pattern: option.pattern, spacingD: option.spacingD, turnDeg: option.turnDeg, count,
           }
         : null,
-    [location, foundWith, years, viewed.candidate.selection, goal.setbackTips, drawn, corners, option, count],
+    [location, foundWith, years, atSea, viewed.candidate.selection, goal.setbackTips, drawn, corners, option, count],
   );
 
   useEffect(() => {

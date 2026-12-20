@@ -71,3 +71,12 @@ export function WikiLink({ to, children }: { to: string; children: React.ReactNo
     </a>
   );
 }
+
+/** Link to a source on another site. */
+export function Source({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener" className="text-blueprint-600 hover:underline">
+      {children}
+    </a>
+  );
+}

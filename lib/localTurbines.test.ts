@@ -5,7 +5,7 @@ import type { TurbineSelection } from "./types";
 const spec = (ratedKw: number): TurbineSelection => ({
   kind: "customParametric",
   name: "T",
-  params: { ratedKw, rotorDiameterM: 120, hubHeightM: 100, cutInMs: 3, ratedMs: 12, cutOutMs: 25 },
+  params: { ratedKw, rotorDiameterM: 120, hubHeightM: 100, cutInMs: 3, cutOutMs: 25 },
 });
 
 let data: Map<string, string>;

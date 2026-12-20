@@ -25,7 +25,7 @@ export function SingleTurbineResults({ result, details: d, spec }: { result: Sim
   return (
     <div className="space-y-8">
       <InShort tiles={tiles} title="This site in short" sentences={siteSummary(d, spec.ratedKw)} />
-      <WindThroughYear details={d} cutInMs={spec.cutInMs} ti={result.turbineIntensity} />
+      <WindThroughYear details={d} cutInMs={spec.cutInMs} />
       <PowerThroughYear details={d} ratedKw={spec.ratedKw} turbine={null} onTurbine={() => {}} />
       <ResultPart title="What shapes the energy" hint="Which winds bring it, how often the turbine runs, and how other turbines would do here.">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

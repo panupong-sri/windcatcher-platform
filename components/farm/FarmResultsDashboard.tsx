@@ -16,6 +16,7 @@ import type { SimulateResponse, SiteDetails, TurbineSpec } from "@/lib/types";
 import { usePicked } from "@/lib/yearPick";
 import { FarmLayoutMap } from "./FarmLayoutMap";
 import { WakeMap, type FarmCase } from "./WakeMap";
+import { usesTurbulence } from "./WakeModelSelect";
 
 const PAIR = "grid grid-cols-1 gap-6 lg:grid-cols-2";
 
@@ -55,7 +56,7 @@ export function FarmResultsDashboard({ result, details: d, selectedTurbineId, on
   return (
     <div className="space-y-8">
       <InShort tiles={tiles} title="This farm in short" sentences={[...wakeSummary(result, d.farm.lossPct), ...siteSummary(d, farmKw)]} />
-      <WindThroughYear details={d} cutInMs={spec.cutInMs} ti={result.turbineIntensity} />
+      <WindThroughYear details={d} cutInMs={spec.cutInMs} ti={usesTurbulence(result.wakeModel) ? result.turbineIntensity : undefined} />
       <PowerThroughYear details={d} ratedKw={spec.ratedKw} turbine={turbine} onTurbine={pickTurbine} />
       <ResultPart
         title={isFarm ? "Where wakes cost energy" : "What shapes the energy"}

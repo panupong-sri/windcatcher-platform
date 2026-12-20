@@ -10,7 +10,7 @@ const RHO = 1.225;
 
 /* ======================================================== workflow */
 
-type Node = { id: string; label: string; sub: string; x: number; y: number };
+type Node = { id: string; label: string; sub: string; x: number; y: number; w?: number };
 const NW = 120;
 const NH = 46;
 const NODES: Node[] = [
@@ -20,6 +20,8 @@ const NODES: Node[] = [
   { id: "single", label: "Single Turbine", sub: "AEP · CF", x: 352, y: 22 },
   { id: "farm", label: "Wind Farm", sub: "layout + PyWake", x: 352, y: 150 },
   { id: "3d", label: "3D wakes", sub: "last farm step", x: 512, y: 150 },
+  { id: "type", label: "Onshore or offshore", sub: "wakes and costs", x: 176, y: 240, w: 150 },
+  { id: "money", label: "Financial", sub: "CAPEX · OPEX · IRR", x: 352, y: 240 },
 ];
 const EDGES = [
   { d: "M128,107 C154,107 150,45 174,45", label: "site", lx: 150, ly: 70 },
@@ -28,15 +30,18 @@ const EDGES = [
   { d: "M280,68 C300,120 320,165 350,165", label: "", lx: 0, ly: 0 },
   { d: "M296,184 L350,184", label: "P + Ct", lx: 323, ly: 206 },
   { d: "M472,173 L510,173", label: "same wake", lx: 491, ly: 142 },
+  { d: "M300,240 C330,222 340,212 366,198", label: "", lx: 0, ly: 0 },
+  { d: "M326,263 L350,263", label: "", lx: 0, ly: 0 },
+  { d: "M412,196 L412,238", label: "energy, layout, cables", lx: 486, ly: 222 },
 ];
 
 export function WindWorkflowDiagram() {
   return (
     <Illustration
       title="Fig. — What feeds what"
-      caption="The wind resource (16 direction sectors, each with its own Weibull fit) and the turbine's power and thrust curves are the only inputs. Single Turbine integrates them for one machine; Wind Farm adds the layout and a wake model; its last step draws the same wake field in 3D."
+      caption="The wind resource (16 direction sectors, each with its own Weibull fit) and the turbine's power and thrust curves feed every result. Single Turbine adds them up for one machine. Wind Farm adds the layout and a wake model, and its last step draws the same wakes in 3D. Financial prices that farm. Onshore or offshore changes how long wakes last and what everything costs."
     >
-      <svg viewBox="0 0 640 220" style={figureMin(640)} className="block h-auto w-full max-sm:min-w-(--figure-min)" role="img" aria-label="WindCatcher workflow diagram">
+      <svg viewBox="0 0 640 300" style={figureMin(640)} className="block h-auto w-full max-sm:min-w-(--figure-min)" role="img" aria-label="WindCatcher workflow diagram">
         <ArrowDefs id="wwf-arrow" />
         {EDGES.map((e, i) => (
           <g key={i}>
@@ -50,8 +55,8 @@ export function WindWorkflowDiagram() {
         ))}
         {NODES.map((n) => (
           <g key={n.id} transform={`translate(${n.x},${n.y})`}>
-            <rect width={NW} height={NH} rx={3} fill={C.surface} stroke={C.axis} />
-            <rect width={4} height={NH} rx={1} fill={n.id === "single" || n.id === "farm" ? C.green : C.blue} />
+            <rect width={n.w ?? NW} height={NH} rx={3} fill={C.surface} stroke={C.axis} />
+            <rect width={4} height={NH} rx={1} fill={["single", "farm", "money"].includes(n.id) ? C.green : C.blue} />
             <text x={14} y={19} fontSize={12.5} fontWeight={600} fill={C.ink}>
               {n.label}
             </text>

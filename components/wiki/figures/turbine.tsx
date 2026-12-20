@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { C, Figure, Legend, Plot, Range, Segmented, Stat, fmt, path } from "@/components/wiki/figures/kit";
+import custom from "./customCurves.json";
 import { TURBINES, WS } from "./turbineData";
 import { gamma, interpCurve, turbineByName, weibullCdf, weibullPdf } from "./wakeMath";
 
@@ -9,29 +10,13 @@ const RHO = 1.225;
 const BETZ = 16 / 27;
 const T_COLORS: Record<string, string> = { V52: C.green, V80: C.blue, IEA37: C.sun, DTU10MW: C.red };
 
-/** Same cubic-ramp + generic-Ct model as the backend's build_parametric_turbine(). */
-const CT_FRAC = [0.0, 0.05, 0.35, 0.75, 1.0, 1.15, 10.0];
-const CT_VAL = [0.1, 0.8, 0.8, 0.7, 0.45, 0.15, 0.1];
-function parametric(ratedKw: number, cutIn: number, rated: number, cutOut: number) {
-  const power = WS.map((v) => (v >= cutIn && v < rated ? ratedKw * ((v - cutIn) / (rated - cutIn)) ** 3 : v >= rated && v <= cutOut ? ratedKw : 0));
-  const ct = WS.map((v) => {
-    if (v < cutIn || v > cutOut) return 0;
-    const f = Math.max(0, (v - cutIn) / Math.max(cutOut - cutIn, 1e-6));
-    let i = 0;
-    while (i < CT_FRAC.length - 2 && f > CT_FRAC[i + 1]) i++;
-    const t = (f - CT_FRAC[i]) / (CT_FRAC[i + 1] - CT_FRAC[i]);
-    return CT_VAL[i] + t * (CT_VAL[i + 1] - CT_VAL[i]);
-  });
-  return { power, ct };
-}
-
 export function PowerCurveFigure() {
   const [name, setName] = useState("V80");
   const [norm, setNorm] = useState<"pct" | "kw">("pct");
   const [showParam, setShowParam] = useState<"off" | "on">("off");
   const t = turbineByName(name);
   const area = (Math.PI * t.diameterM ** 2) / 4;
-  const par = parametric(t.ratedKw, t.cutInMs, t.ratedMs, t.cutOutMs);
+  const par = custom.curves[t.name as keyof typeof custom.curves];
   const scale = (tb: { ratedKw: number }) => (norm === "pct" ? 100 / tb.ratedKw : 1);
   const yMax = norm === "pct" ? 110 : t.ratedKw * 1.12;
   const shown = norm === "pct" ? TURBINES : [t];
@@ -75,7 +60,7 @@ export function PowerCurveFigure() {
           <Stat label="Peak Cp" value={fmt(cp[cpMaxIdx], 2)} hint={`at ${fmt(WS[cpMaxIdx], 1)} m/s · Betz 0.59`} />
         </>
       }
-      caption="Curves are a snapshot of the backend's four PyWake presets. Top: power — zero below cut-in (region I), a roughly cubic climb (II), a pitch-controlled plateau (III), shut-down past cut-out (IV). Middle: thrust coefficient Ct, the input that drives every wake model — high in region II, shed by pitching in III. Bottom: power coefficient Cp = P ÷ (½ρAv³), the fraction of the wind's power captured, which can never exceed the Betz limit of 16/27. 'Show' overlays the cubic-ramp + generic-Ct curves the custom-turbine builder generates from the same headline numbers."
+      caption="Curves are a snapshot of four of the simulator's turbines. Top: power — zero below cut-in (region I), a roughly cubic climb (II), a pitch-controlled plateau (III), shut-down past cut-out (IV). Middle: thrust coefficient Ct, the input that drives every wake model — high in region II, shed by pitching in III. Bottom: power coefficient Cp = P ÷ (½ρAv³), the fraction of the wind's power captured, which can never exceed the Betz limit of 16/27. 'Show' adds the curves a custom turbine gets from the same rotor, rated power, cut-in and cut-out."
     >
       <Plot
         ariaLabel="Power curves"
@@ -125,7 +110,7 @@ export function PowerCurveFigure() {
               />
             ))}
             {showParam === "on" && (
-              <path d={path(WS.map((v, i) => [x(v), y(par.power[i] * scale(t))]))} stroke={C.ink} strokeWidth={1.5} strokeDasharray="4 3" fill="none" />
+              <path d={path(WS.map((v, i) => [x(v), y(par.powerKw[i] * scale(t))]))} stroke={C.ink} strokeWidth={1.5} strokeDasharray="4 3" fill="none" />
             )}
             {[t.cutInMs, t.ratedMs, t.cutOutMs].map((v, i) => (
               <circle key={i} cx={x(v)} cy={y(interpCurve(t.powerKw, v - (i === 2 ? 0.26 : 0)) * scale(t))} r={4.5} fill={T_COLORS[t.name]} stroke={C.surface} strokeWidth={2} />

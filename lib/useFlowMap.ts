@@ -8,6 +8,7 @@ export function useFlowMap(params: {
   location: Location | null;
   years: number;
   ti: number;
+  atSea: boolean;
   turbine: TurbineSelection | null;
   layout: LayoutPoint[];
   wakeModel: string;
@@ -17,7 +18,7 @@ export function useFlowMap(params: {
   height?: number;
   debounceMs?: number;
 }) {
-  const { location, years, ti, turbine, layout, wakeModel, ws, wd, height, debounceMs = 300 } = params;
+  const { location, years, ti, atSea, turbine, layout, wakeModel, ws, wd, height, debounceMs = 300 } = params;
   const [flowMap, setFlowMap] = useState<FlowMapResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +33,7 @@ export function useFlowMap(params: {
       }
       setLoading(true);
       setError(null);
-      getFlowMap({ lat: location.lat, lon: location.lon, years, ti, turbine, layout, wakeModel, ws, wd, height })
+      getFlowMap({ lat: location.lat, lon: location.lon, years, ti, atSea, turbine, layout, wakeModel, ws, wd, height })
         .then((fm) => !cancelled && setFlowMap(fm))
         .catch((e) => !cancelled && setError(e instanceof ApiClientError ? e.message : "Could not compute wake map."))
         .finally(() => !cancelled && setLoading(false));
@@ -42,7 +43,7 @@ export function useFlowMap(params: {
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location?.lat, location?.lon, years, ti, turbine, JSON.stringify(layout), wakeModel, ws, wd, height, debounceMs]);
+  }, [location?.lat, location?.lon, years, ti, atSea, turbine, JSON.stringify(layout), wakeModel, ws, wd, height, debounceMs]);
 
   return { flowMap, loading, error };
 }

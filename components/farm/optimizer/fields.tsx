@@ -6,9 +6,10 @@ import { Label } from "@/components/ui/label";
 
 /** Number box that only passes on numbers within its range, or null when `blank` text allows it to be empty. */
 export function NumberField({
-  label, hint, value, min, max, step = 1, blank, bare, onChange, onBlank,
+  label, hint, value, min, max, step = 1, blank, bare, disabled, onChange, onBlank,
 }: {
   label: string; hint?: string; value: number | null; min: number; max: number; step?: number; onChange: (v: number) => void;
+  disabled?: boolean;
   /** For a table cell: the label is only read out, and the hint left out. */
   bare?: boolean;
   /** Shown in the empty box. */
@@ -33,6 +34,7 @@ export function NumberField({
         min={min}
         max={max}
         step={step}
+        disabled={disabled}
         placeholder={blank}
         value={draft ?? value ?? ""}
         aria-invalid={bad}

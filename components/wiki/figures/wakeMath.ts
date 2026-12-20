@@ -1,7 +1,7 @@
 /**
  * Client-side re-implementations of the engineering wake models WindCatcher
- * runs through PyWake, for the wiki's interactive figures only. Parameters
- * follow PyWake's defaults for NOJ / BastankhahGaussian /
+ * runs through PyWake, for the wiki's interactive figures only. Jensen
+ * uses the simulator's own wake decay; the rest are PyWake's defaults for BastankhahGaussian /
  * IEA37SimpleBastankhahGaussian; Larsen (GCL) is not reproduced here. The
  * real simulation always runs server-side in PyWake.
  */
@@ -15,7 +15,8 @@ export const WAKE_MODELS: { key: WakeModelKey; label: string }[] = [
   { key: "IEA37", label: "IEA37 Simple Gaussian" },
 ];
 
-const K_NOJ = 0.1;
+/** Jensen's wake decay, as JENSEN_DECAY in the backend (pywake_calc.py). */
+export const JENSEN_K = { land: 0.075, sea: 0.05 };
 const K_GAUSS = 0.0324555;
 
 /**
@@ -23,12 +24,12 @@ const K_GAUSS = 0.0324555;
  * metres off the wake centreline, behind a rotor of diameter `D` operating
  * at thrust coefficient `ct`.
  */
-export function wakeDeficit(model: WakeModelKey, ct: number, D: number, x: number, r: number): number {
+export function wakeDeficit(model: WakeModelKey, ct: number, D: number, x: number, r: number, at: keyof typeof JENSEN_K = "land"): number {
   if (x <= 0) return 0;
   const c = Math.min(Math.max(ct, 0), 0.99);
   if (model === "NOJ") {
     const R = D / 2;
-    const Rw = R + K_NOJ * x;
+    const Rw = R + JENSEN_K[at] * x;
     return r <= Rw ? (1 - Math.sqrt(1 - c)) * (R / Rw) ** 2 : 0;
   }
   let sigmaD: number;

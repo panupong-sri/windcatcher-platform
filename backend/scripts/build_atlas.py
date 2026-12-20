@@ -2,6 +2,7 @@
 
     .venv/bin/python scripts/build_atlas.py layouts   # PyWake runs, no internet
     .venv/bin/python scripts/build_atlas.py sizes     # PyWake runs, no internet
+    .venv/bin/python scripts/build_atlas.py wiki      # custom turbine curves, for the Wiki
     .venv/bin/python scripts/build_atlas.py turbines  # preset power curves
     .venv/bin/python scripts/build_atlas.py roses     # wind roses from Open-Meteo, after sea
     .venv/bin/python scripts/build_atlas.py daily     # day and night from Open-Meteo, 5 minutes
@@ -12,7 +13,7 @@
     .venv/bin/python scripts/build_atlas.py sea       # seas around Thailand, after farms
 
 Rerun `layouts` and `sizes` after changing a wake model or the turbine presets, and
-`turbines`, `daily`, `world`, `thailand` and `sea` after changing the presets;
+`wiki`, `turbines`, `daily`, `world`, `thailand` and `sea` after changing the presets;
 tests/test_atlas.py fails while a file is out of date. The last four need requirements-dev.txt.
 """
 import argparse
@@ -170,6 +171,25 @@ def build_sizes():
             'loss': {model: [size_loss(model, name, mw, d) for d in SIZE_DENSITIES] for model in pywake_calc.WAKE_MODELS},
         } for mw, farms in SIZE_FARMS.items() for name, rows in farms.items()],
     })
+
+
+WIKI_WS = np.arange(0, 26.01, 0.5)
+WIKI_TURBINES = ['V52', 'V80', 'IEA37', 'DTU10MW']
+
+
+def custom_curves():
+    """What a custom turbine with the numbers of a real one gets, for the Wiki's power curve figure."""
+    out = {}
+    for name in WIKI_TURBINES:
+        spec = wind_turbines.get_preset_detail(name)['spec']
+        wt, _spec, _curve = wind_turbines.build_parametric_turbine(
+            name, spec['ratedKw'], spec['rotorDiameterM'], spec['hubHeightM'], spec['cutInMs'], spec['cutOutMs'])
+        out[name] = {'powerKw': np.round(wt.power(WIKI_WS) / 1000, 1).tolist(), 'ct': np.round(wt.ct(WIKI_WS), 3).tolist()}
+    return {'curves': out}
+
+
+def build_wiki():
+    write('../../components/wiki/figures/customCurves.json', custom_curves())
 
 
 CURVE_WS = np.arange(0, 25.01, 0.25)
@@ -370,7 +390,7 @@ def world_probe():
 
 
 if __name__ == '__main__':
-    builders = {'layouts': build_layouts, 'sizes': build_sizes, 'turbines': build_turbines, 'roses': build_roses, 'daily': build_daily, 'hours': build_hours, 'world': build_world,
+    builders = {'layouts': build_layouts, 'sizes': build_sizes, 'wiki': build_wiki, 'turbines': build_turbines, 'roses': build_roses, 'daily': build_daily, 'hours': build_hours, 'world': build_world,
                 'thailand': build_thailand, 'farms': build_farms, 'sea': build_sea}
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('what', choices=list(builders))

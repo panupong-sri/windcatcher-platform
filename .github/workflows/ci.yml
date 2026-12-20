@@ -19,6 +19,8 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      # After the build, which writes the types of the pages.
+      - run: npm run typecheck
 
   api:
     runs-on: ubuntu-latest

@@ -38,9 +38,9 @@ def turbine_count(target_mw, rated_kw):
 class Farm:
     """One turbine model in one place's wind."""
 
-    def __init__(self, resource, wind_turbine, wake_model, ti):
+    def __init__(self, resource, wind_turbine, wake_model, ti, at_sea=False):
         self.site = build_site(resource, ti=ti)
-        self.model = build_wf_model(wake_model, self.site, wind_turbine)
+        self.model = build_wf_model(wake_model, self.site, wind_turbine, at_sea)
         self.rho = resource['airDensity']
         self.diameter = float(wind_turbine.diameter())
         self.chance = self._chance(WD, WS)
@@ -436,13 +436,12 @@ def most_under(farm, limit, setback, corners, seconds=25):
     }
 
 
-def search(resource, wind_turbine, spec, wake_model, ti, target_mw, setback, corners=None):
+def search(farm, spec, mean_ws, target_mw, setback, corners=None):
     """All layouts of one turbine model for the wanted MW."""
-    farm = Farm(resource, wind_turbine, wake_model, ti)
     count = turbine_count(target_mw, spec['ratedKw'])
     result = {
         'spec': spec, 'count': count, 'mw': round(count * spec['ratedKw'] / 1000, 3),
-        'oneGwh': round(farm.one_gwh, 4), 'meanWs': resource['meanWindSpeed'], 'setbackM': round(setback, 1),
+        'oneGwh': round(farm.one_gwh, 4), 'meanWs': mean_ws, 'setbackM': round(setback, 1),
         'options': [], 'mostInSite': None,
     }
     if count > MAX_TURBINES:
@@ -546,6 +545,6 @@ def improve(farm, xy, home, corners, setback, whole_site, round_no, seconds):
     }
 
 
-def check(resource, wind_turbine, ti, xy):
+def check(resource, wind_turbine, ti, at_sea, xy):
     """Loss of one layout under every wake model, %."""
-    return {m: round(max(0.0, Farm(resource, wind_turbine, m, ti).loss(xy)), 2) for m in WAKE_MODELS}
+    return {m: round(max(0.0, Farm(resource, wind_turbine, m, ti, at_sea).loss(xy)), 2) for m in WAKE_MODELS}

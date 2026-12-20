@@ -11,7 +11,7 @@ import { usePicked } from "@/lib/yearPick";
 import { ResultPart } from "./ResultPart";
 
 /** The clock chooses a month; the card beside it shows that month. */
-export function WindThroughYear({ details, cutInMs, ti }: { details: SiteDetails; cutInMs: number; ti: number }) {
+export function WindThroughYear({ details, cutInMs, ti }: { details: SiteDetails; cutInMs: number; /** Only when the wake model uses it. */ ti?: number }) {
   const picked = usePicked(details);
   const { month, setMonth } = picked;
   const { wind, years } = details;
@@ -43,7 +43,7 @@ export function WindThroughYear({ details, cutInMs, ti }: { details: SiteDetails
           <MonthDay wind={wind} month={month} cutInMs={cutInMs} />
         </AnnotatedCard>
       </div>
-      <p className="text-xs text-ink-600">{`Turbulence is assumed to be ${Number((ti * 100).toFixed(1))}% all year. The weather data does not include it.`}</p>
+      {ti !== undefined && <p className="text-xs text-ink-600">{`Turbulence is assumed to be ${Number((ti * 100).toFixed(1))}% all year. The weather data does not include it.`}</p>}
     </ResultPart>
   );
 }

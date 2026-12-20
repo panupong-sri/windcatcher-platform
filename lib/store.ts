@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { centre, type LatLng } from "./sitePolygon";
+import { previewCustomTurbine } from "./apiClient";
 import type { CableChoice } from "./cables";
 import { DEFAULT_GOAL, type Candidate, type Goal } from "./optimizer";
 import type { SiteFacts } from "./shore";
@@ -130,6 +131,16 @@ const quotes = (s: WindCatcherState, next: TurbineDetail) => (s.turbineDetail?.l
 /** Open land has no most, so there the farm needs a size. */
 const sized = (goal: Goal): Goal => ({ ...goal, targetMw: goal.targetMw ?? DEFAULT_GOAL.targetMw });
 
+/** A custom turbine was saved with its old curve, so it is worked out again. */
+function upgraded(s: WindCatcherState): WindCatcherState | Promise<WindCatcherState> {
+  const { turbineSelection: selection, turbineDetail: detail } = s;
+  if (!selection || !detail || selection.kind === "preset") return s;
+  return previewCustomTurbine(selection).then(
+    (fresh) => ({ ...s, turbineDetail: { ...detail, ...fresh } }),
+    () => ({ ...s, turbineSelection: null, turbineDetail: null }),
+  );
+}
+
 export const useWindCatcherStore = create<WindCatcherState>()(
   persist(
     (set) => ({
@@ -211,11 +222,12 @@ export const useWindCatcherStore = create<WindCatcherState>()(
     }),
     {
       name: "windcatcher",
-      version: 4,
+      version: 5,
       partialize: (s): WindCatcherState => ({ ...s, ...NO_SEARCH }),
       // Version 1 added air density, version 2 the whole year in place of 30 days,
-      // version 3 energy lost by direction, version 4 land used.
-      migrate: (saved) => ({ ...(saved as WindCatcherState), resource: null, singleResult: null, farmResult: null }),
+      // version 3 energy lost by direction, version 4 land used,
+      // version 5 longer wakes and better curves for custom turbines.
+      migrate: (saved) => upgraded({ ...(saved as WindCatcherState), resource: null, singleResult: null, farmResult: null }),
     }
   )
 );

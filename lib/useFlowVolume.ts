@@ -10,6 +10,7 @@ export function useFlowVolume(params: {
   location: Location | null;
   years: number;
   ti: number;
+  atSea: boolean;
   turbine: TurbineSelection | null;
   layout: LayoutPoint[];
   wakeModel: string;
@@ -17,7 +18,7 @@ export function useFlowVolume(params: {
   wd: number;
   debounceMs?: number;
 }) {
-  const { location, years, ti, turbine, layout, wakeModel, ws, wd, debounceMs = 250 } = params;
+  const { location, years, ti, atSea, turbine, layout, wakeModel, ws, wd, debounceMs = 250 } = params;
   const [volume, setVolume] = useState<FlowVolume | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +33,7 @@ export function useFlowVolume(params: {
       }
       setLoading(true);
       setError(null);
-      getFlowVolume({ lat: location.lat, lon: location.lon, years, ti, turbine, layout, wakeModel, ws, wd })
+      getFlowVolume({ lat: location.lat, lon: location.lon, years, ti, atSea, turbine, layout, wakeModel, ws, wd })
         .then((res) => !cancelled && setVolume(decodeFlowVolume(res)))
         .catch((e) => !cancelled && setError(e instanceof ApiClientError ? e.message : "Could not compute the 3D wake field."))
         .finally(() => !cancelled && setLoading(false));
@@ -42,7 +43,7 @@ export function useFlowVolume(params: {
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location?.lat, location?.lon, years, ti, turbine, JSON.stringify(layout), wakeModel, ws, wd, debounceMs]);
+  }, [location?.lat, location?.lon, years, ti, atSea, turbine, JSON.stringify(layout), wakeModel, ws, wd, debounceMs]);
 
   return { volume, loading, error };
 }

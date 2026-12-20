@@ -18,7 +18,7 @@ WAKE_MODELS = {
     },
     'Bastankhah': {
         'cls': BastankhahGaussian, 'label': 'Bastankhah-Gaussian',
-        'description': 'Gaussian wake deficit profile — generally better near-wake accuracy than Jensen.',
+        'description': 'Gaussian wake deficit profile — deepest behind the hub, fading to the sides.',
     },
     'GCL': {
         'cls': GCL, 'label': 'Larsen (GCL)',
@@ -30,6 +30,11 @@ WAKE_MODELS = {
     },
 }
 DEFAULT_WAKE_MODEL = 'NOJ'
+# How fast a Jensen wake widens: 0.075 is WAsP's value for land, and 0.05 the usual
+# one at sea, where calmer air mixes wakes away more slowly (Duc et al. 2019,
+# doi.org/10.5194/wes-4-287-2019). PyWake's own default is 0.1. The other
+# models keep the constants they were published with.
+JENSEN_DECAY = {'land': 0.075, 'sea': 0.05}
 
 # Energy is added up degree by degree. Steps of 5 degrees would give some of the
 # 16 wind sectors more weight than others. Charts show 5-degree bars.
@@ -51,9 +56,11 @@ def build_site(resource, ti=0.10):
     return UniformWeibullSite(p_wd=p_wd, a=a, k=k, ti=ti)
 
 
-def build_wf_model(wake_model_id, site, wind_turbines):
-    entry = WAKE_MODELS.get(wake_model_id, WAKE_MODELS[DEFAULT_WAKE_MODEL])
-    return entry['cls'](site, wind_turbines)
+def build_wf_model(wake_model_id, site, wind_turbines, at_sea=False):
+    if wake_model_id not in WAKE_MODELS:
+        wake_model_id = DEFAULT_WAKE_MODEL
+    options = {'k': JENSEN_DECAY['sea' if at_sea else 'land']} if wake_model_id == 'NOJ' else {}
+    return WAKE_MODELS[wake_model_id]['cls'](site, wind_turbines, **options)
 
 
 def annual_energy_gwh(resource, wind_turbine):
@@ -69,11 +76,11 @@ def _by_bar(per_degree):
     return np.roll(per_degree, WD_STEP // 2).reshape(-1, WD_STEP).sum(axis=1)
 
 
-def run_simulation(resource, wind_turbine, layout, wake_model_id, ti=0.10):
+def run_simulation(resource, wind_turbine, layout, wake_model_id, ti=0.10, at_sea=False):
     """Full-sweep AEP and power table for a layout of one turbine type. `layout` is a list of {x, y} dicts (metres).
     Returns a JSON-serialisable dict."""
     site = build_site(resource, ti=ti)
-    wf_model = build_wf_model(wake_model_id, site, wind_turbine)
+    wf_model = build_wf_model(wake_model_id, site, wind_turbine, at_sea)
 
     x = np.array([p['x'] for p in layout], dtype=float)
     y = np.array([p['y'] for p in layout], dtype=float)
@@ -134,12 +141,12 @@ def _farm_power(sim_res, wind_turbine, ws, rho):
     return float(each.sum()), free * len(each)
 
 
-def compute_flow_map(resource, wind_turbine, layout, wake_model_id, ws, wd, ti=0.10, grid_n=200, margin_m=None,
-                      height=None):
+def compute_flow_map(resource, wind_turbine, layout, wake_model_id, ws, wd, ti=0.10, at_sea=False, grid_n=200,
+                     margin_m=None, height=None):
     """Horizontal wake slice at `height` metres (defaults to hub height,
     PyWake's own HorizontalGrid default when h=None)."""
     site = build_site(resource, ti=ti)
-    wf_model = build_wf_model(wake_model_id, site, wind_turbine)
+    wf_model = build_wf_model(wake_model_id, site, wind_turbine, at_sea)
 
     x = np.array([p['x'] for p in layout], dtype=float)
     y = np.array([p['y'] for p in layout], dtype=float)
@@ -165,7 +172,7 @@ def compute_flow_map(resource, wind_turbine, layout, wake_model_id, ws, wd, ti=0
     }
 
 
-def compute_flow_volume(resource, wind_turbine, layout, wake_model_id, ws, wd, ti=0.10,
+def compute_flow_volume(resource, wind_turbine, layout, wake_model_id, ws, wd, ti=0.10, at_sea=False,
                         max_horizontal_n=128, n_height=32, margin_m=None):
     """Full 3D effective-wind-speed volume for one (ws, wd) case — the data
     behind the 3D page's raymarched wake volume, flow streaks and section
@@ -178,7 +185,7 @@ def compute_flow_volume(resource, wind_turbine, layout, wake_model_id, ws, wd, t
     layout of a WebGL Data3DTexture of size (nx, ny, nz), so the frontend
     uploads it as-is. ~0.2 s for a 16-turbine farm at 128x128x32."""
     site = build_site(resource, ti=ti)
-    wf_model = build_wf_model(wake_model_id, site, wind_turbine)
+    wf_model = build_wf_model(wake_model_id, site, wind_turbine, at_sea)
 
     x = np.array([p['x'] for p in layout], dtype=float)
     y = np.array([p['y'] for p in layout], dtype=float)

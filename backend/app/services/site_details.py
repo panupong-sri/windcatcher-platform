@@ -62,14 +62,14 @@ def _wind(df, years):
     }
 
 
-def _hourly_power(df, resource, wind_turbine, layout, wake_model, ti):
+def _hourly_power(df, resource, wind_turbine, layout, wake_model, ti, at_sea):
     """Power of every turbine in every real hour, kW, with and without wakes.
 
     The wake model runs once for each degree and half m/s, and the hours are
     read from that table: many times faster than 26,000 separate cases."""
     x, y = (np.array([p[k] for p in layout], dtype=float) for k in ('x', 'y'))
     rho = resource['airDensity']
-    farm = build_wf_model(wake_model, build_site(resource, ti=ti), wind_turbine)
+    farm = build_wf_model(wake_model, build_site(resource, ti=ti), wind_turbine, at_sea)
     table = farm(x, y, wd=np.arange(360), ws=TABLE_WS, Air_density=rho).Power.values / 1000
     alone = np.asarray(wind_turbine.power(TABLE_WS, Air_density=rho), dtype=float) / 1000
 
@@ -137,7 +137,7 @@ def _duration(kw, ws, turbine):
     }
 
 
-def site_details(lat, lon, years, resource, spec, layout, wake_model, ti, aep_gwh):
+def site_details(lat, lon, years, resource, spec, layout, wake_model, ti, at_sea, aep_gwh):
     """The whole period hour by hour, for the farm and each of its turbines.
 
     Energy and average hours are scaled so that an average year equals
@@ -152,7 +152,7 @@ def site_details(lat, lon, years, resource, spec, layout, wake_model, ti, aep_gw
     df['east'], df['north'] = np.sin(angle), np.cos(angle)
 
     all_years = list(range(first, last + 1))
-    kw, free = _hourly_power(df, resource, wt, layout, wake_model, ti)
+    kw, free = _hourly_power(df, resource, wt, layout, wake_model, ti, at_sea)
     hourly_mwh = kw.sum(axis=1) / 1000 / len(all_years)
     aep_mwh = np.asarray(aep_gwh, dtype=float) * 1000
     scale = np.where(hourly_mwh > 0, aep_mwh / np.where(hourly_mwh > 0, hourly_mwh, 1), 1.0)

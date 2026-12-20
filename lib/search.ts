@@ -27,7 +27,7 @@ let running: AbortController | null = null;
 /** Everything the search depends on. A change to any of it makes a running search stale. */
 const inputs = () => {
   const { location, siteMode, corners, years, ti, goal, farm } = useWindCatcherStore.getState();
-  return [location, siteMode, corners, years, ti, goal.targetMw, goal.setbackTips, goal.excluded, farm.wakeModel];
+  return [location, siteMode, corners, years, ti, goal.depthM != null, goal.targetMw, goal.setbackTips, goal.excluded, farm.wakeModel];
 };
 
 /** Ceilings already worked out. They don't depend on the wanted MW. */
@@ -49,7 +49,7 @@ function shared(): Omit<OptimizerCase, "turbine"> | string {
   const problem = drawn ? outlineProblem(corners) : null;
   if (problem) return problem;
   if (!location) return "Choose a location in Step 1 first.";
-  return { lat: location.lat, lon: location.lon, years, ti, wakeModel: farm.wakeModel, setbackTips: goal.setbackTips, boundary: drawn ? toMetres(corners, location) : undefined };
+  return { lat: location.lat, lon: location.lon, years, ti, atSea: goal.depthM != null, wakeModel: farm.wakeModel, setbackTips: goal.setbackTips, boundary: drawn ? toMetres(corners, location) : undefined };
 }
 
 /** Searches one turbine after another, so progress shows and Cancel works. */

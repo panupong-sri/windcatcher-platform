@@ -10,6 +10,7 @@ import { findLimits, startSearch, useSearch } from "@/lib/search";
 import { toMetres } from "@/lib/sitePolygon";
 import { useWindCatcherStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { usesTurbulence } from "../WakeModelSelect";
 import { LimitSlider } from "./fields";
 import { SitePlan } from "./SitePlan";
 
@@ -30,7 +31,7 @@ export function CompareTurbines() {
   const atSea = goal.depthM != null;
   if (!found) return null;
   const { designs, best, viewed } = found;
-  const old = foundWith && (foundWith.wakeModel !== farm.wakeModel || foundWith.ti !== ti);
+  const old = foundWith && (foundWith.wakeModel !== farm.wakeModel || (usesTurbulence(farm.wakeModel) && foundWith.ti !== ti));
   return (
     <div className="space-y-6">
       {old && <p role="status" className="text-sm text-ink-900">These layouts were found with another wake model or turbulence. Search again in Step 2 to use the current ones.</p>}

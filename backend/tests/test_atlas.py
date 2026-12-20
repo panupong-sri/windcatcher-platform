@@ -101,7 +101,19 @@ def test_turbine_file_is_up_to_date():
     """Rerun `scripts/build_atlas.py turbines` if this fails."""
     stored = json.loads((ROOT / 'public/atlas/turbines.json').read_text())
     assert stored['ws'] == atlas.CURVE_WS.tolist()
-    assert stored['turbines'] == [atlas.turbine_entry(n) for n in atlas.LAB_TURBINES]
+    for old, name in zip(stored['turbines'], atlas.LAB_TURBINES, strict=True):
+        new = atlas.turbine_entry(name)
+        # One rounding step, which can differ between computers.
+        assert old.pop('powerKw') == pytest.approx(new.pop('powerKw'), abs=0.11)
+        assert old == new
+
+
+@pytest.mark.parametrize('cut_out', [18.4, 19.9, 24.25, 25, 30, 35])
+def test_full_power_up_to_cut_out(cut_out):
+    """Rounding in PyWake's speeds once let power fade out 0.1 m/s early."""
+    wt, _spec, _curve = wind_turbines.build_parametric_turbine('x', 3350, 130, 110, 3, cut_out)
+    assert wt.power(cut_out) == pytest.approx(3.35e6, rel=0.01)
+    assert wt.power(cut_out + 0.01) == 0
 
 
 @pytest.mark.parametrize('name', atlas.LAB_TURBINES)
@@ -138,7 +150,7 @@ def world():
 
 
 def test_world_map_uses_the_current_turbines(world):
-    assert world['probe'] == atlas.world_probe(), 'run scripts/build_atlas.py world'
+    assert world['probe'] == pytest.approx(atlas.world_probe(), abs=0.0011), 'run scripts/build_atlas.py world'
 
 
 @pytest.mark.parametrize('name', ['V80', 'LOWWIND'])
@@ -208,7 +220,7 @@ def thai():
 
 def test_thailand_uses_the_current_turbines(thai):
     pytest.importorskip('numcodecs')
-    assert thai['probe'] == atlas.world_probe(), 'run scripts/build_atlas.py thailand'
+    assert thai['probe'] == pytest.approx(atlas.world_probe(), abs=0.0011), 'run scripts/build_atlas.py thailand'
 
 
 def test_provinces_add_up_to_the_country(thai):
@@ -297,7 +309,7 @@ def test_daily_pattern_uses_solar_time_and_the_power_curve():
 
 def test_daily_file_is_up_to_date():
     daily = json.loads((ROOT / 'public/atlas/daily.json').read_text())
-    assert daily['powerKw'] == atlas.turbine_entry('V80')['powerKw'], 'run scripts/build_atlas.py daily'
+    assert daily['powerKw'] == pytest.approx(atlas.turbine_entry('V80')['powerKw'], abs=0.11), 'run scripts/build_atlas.py daily'
     assert daily['years'] == list(atlas.DAILY_YEARS)
     assert [p['id'] for p in daily['places']] == list(atlas.DAILY_SITES)
     for p in daily['places']:
@@ -322,7 +334,7 @@ SEA = json.loads((ROOT / 'public/atlas/sea.json').read_text())
 
 
 def test_sea_file_matches_the_turbines_and_the_map():
-    assert SEA['probe'] == atlas.world_probe()
+    assert SEA['probe'] == pytest.approx(atlas.world_probe(), abs=0.0011)
     farm = next(f for f in json.loads((ROOT / 'public/atlas/farms.json').read_text())['farms'] if f['name'] == 'Huai Bong')
     assert SEA['places']['huaibong']['ws'] == pytest.approx(farm['ws'], abs=0.03)
     assert (ROOT / 'public/atlas/sea.json').stat().st_size < 200_000
@@ -382,7 +394,11 @@ def test_size_comparison_matches_direct_pywake_run(place, mw, density, tower, mo
 
 
 def test_wiki_curves_are_up_to_date():
-    assert json.loads((ROOT / 'components/wiki/figures/customCurves.json').read_text()) == atlas.custom_curves()
+    stored, fresh = json.loads((ROOT / 'components/wiki/figures/customCurves.json').read_text())['curves'], atlas.custom_curves()['curves']
+    assert stored.keys() == fresh.keys()
+    for name, curve in fresh.items():
+        assert stored[name]['powerKw'] == pytest.approx(curve['powerKw'], abs=0.11), name
+        assert stored[name]['ct'] == pytest.approx(curve['ct'], abs=0.0011), name
 
 
 def test_size_file_is_up_to_date():

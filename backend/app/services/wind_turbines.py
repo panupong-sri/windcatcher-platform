@@ -66,7 +66,11 @@ PRESETS = {
 
 def _generic(name, diameter, hub, kw, cut_in=3, cut_out=25):
     from py_wake.wind_turbines.generic_wind_turbines import GenericWindTurbine
-    return GenericWindTurbine(name, diameter, hub, kw, turbulence_intensity=0.10, ws_cutin=cut_in, ws_cutout=cut_out)
+    # PyWake's own list of speeds can hold 25.000000000000004, depending on the
+    # computer. It is then dropped as above cut-out, and power fades out early.
+    speeds = np.union1d(np.round(np.arange(1, 300) / 10, 1), [cut_out])
+    return GenericWindTurbine(name, diameter, hub, kw, turbulence_intensity=0.10, ws_lst=speeds,
+                              ws_cutin=cut_in, ws_cutout=cut_out)
 
 
 def _low_wind():

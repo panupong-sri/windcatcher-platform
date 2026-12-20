@@ -1,7 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { SiteSelector } from "@/components/location/SiteSelector";
+import { SiteType } from "@/components/location/SiteType";
 import { SlowNotice } from "@/components/SlowNotice";
 import { TurbinePicker } from "@/components/turbine/TurbinePicker";
 import { LayoutDesigner, MAX_TURBINES } from "@/components/farm/LayoutDesigner";
@@ -88,8 +91,11 @@ export default function WindFarmDesignPage() {
 
   return (
     <div className="space-y-12">
-      <StepSection n={1} title="Choose the site" hint="Use a single point if the land is open, or a polygon to keep the farm inside your land.">
+      <StepSection n={1} title="Choose the site" hint="Use a single point if there is open space around it, or a polygon to keep the farm inside your area. Then say if it is on land or at sea.">
         <SiteSelector land mapClassName="h-80" turbines={onMap} />
+        <AnnotatedCard accent="wind">
+          <SiteType />
+        </AnnotatedCard>
       </StepSection>
 
       <StepSection n={2} title={finding ? "Set the goal" : "Choose the turbine"} hint={finding ? "The page looks for the cheapest power on the least land." : "Every turbine in the farm is this model. Single Turbine uses the same one."}>
@@ -152,7 +158,7 @@ export default function WindFarmDesignPage() {
       <StepSection
         n={first}
         title={finding ? "Fine-tune the layout" : "Lay out the farm"}
-        hint={finding ? "Optional. Let the page move turbines one by one, or drag them yourself." : "Generate a grid, then drag, add or remove turbines by hand."}
+        hint={finding ? "Optional. Let the page move turbines one by one, or drag them yourself. Place the substation to see the cables." : "Generate a grid, then drag, add or remove turbines by hand. Place the substation to see the cables."}
       >
         {turbineDetail && farm.layout.length > 0 && <ImprovePanel />}
         {turbineDetail ? (
@@ -209,15 +215,24 @@ export default function WindFarmDesignPage() {
         hint="What the farm makes, when it makes it, and what wakes cost. Click a turbine to see its own year."
       >
         {ready ? (
-          <FarmResultsDashboard
-            key={`${farmResult.farmAepGwh} ${farmResult.perTurbine.length}`}
-            result={farmResult}
-            details={farmResult.siteDetails!}
-            selectedTurbineId={selectedFarmTurbineId}
-            onSelectTurbine={setSelectedFarmTurbineId}
-            spec={turbineDetail.spec}
-            farm={{ location, years, ti, turbine: turbineSelection, layout: farm.layout, wakeModel: farm.wakeModel }}
-          />
+          <>
+            <FarmResultsDashboard
+              key={`${farmResult.farmAepGwh} ${farmResult.perTurbine.length}`}
+              result={farmResult}
+              details={farmResult.siteDetails!}
+              selectedTurbineId={selectedFarmTurbineId}
+              onSelectTurbine={setSelectedFarmTurbineId}
+              spec={turbineDetail.spec}
+              farm={{ location, years, ti, turbine: turbineSelection, layout: farm.layout, wakeModel: farm.wakeModel }}
+            />
+            <Link href="/financial" className="group flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border border-wind-500 bg-wind-50 p-4 text-sm hover:bg-wind-100">
+              <span className="text-ink-700">What would this farm cost, and what would it earn?</span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-wind-700">
+                Open the Financial page
+                <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          </>
         ) : (
           <StepPlaceholder>{`Simulate the farm in Step ${first + 1} to see the results.`}</StepPlaceholder>
         )}

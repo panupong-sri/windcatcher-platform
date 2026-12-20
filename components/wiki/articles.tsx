@@ -36,8 +36,12 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           <li>
             <strong className="text-ink-900">Wind Farm Design</strong> — let the page find the best turbine
             and layout for a size in MW, or place turbines yourself. Choose a wake deficit model, and simulate the whole farm — yearly energy, when
-            in the year it comes, and what wakes cost each turbine. The last step shows the same wake physics as a
+            in the year it comes, and what wakes cost each turbine. Say if the farm is on land or at sea, and place its substation to see the cable route. The last step shows the same wake physics as a
             3D flow field around the farm.
+          </li>
+          <li>
+            <strong className="text-ink-900">Financial</strong> — turn that farm into a build cost, a yearly running
+            cost and a return, with a loan and tax, and take the sheets to Excel.
           </li>
         </ol>
         <WindWorkflowDiagram />
@@ -45,7 +49,8 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           head={["Tab", "Input", "Output"]}
           rows={[
             ["Single Turbine", "Location, hub height, turbine model", "Wind rose, Weibull fit, annual energy, capacity factor, wind and power through the year, other turbines at the site"],
-            ["Wind Farm Design", "Farm size in MW or your own layout, site point or outline, wake model", "Recommended turbine and layout, sensitivity charts, farm AEP, wind and power through the year, wake loss by turbine, month and direction, wake map, 3D wake volume with streaks and section planes"],
+            ["Wind Farm Design", "Onshore or offshore, farm size in MW or your own layout, site point or outline, substation and grid point, wake model", "Cable route, recommended turbine and layout, sensitivity charts, farm AEP, wind and power through the year, wake loss by turbine, month and direction, wake map, 3D wake volume with streaks and section planes"],
+            ["Financial", "The simulated farm, unit costs, price, loan and tax", "CAPEX and OPEX sheets, project and owners' IRR, NPV, LCOE, payback, loan cover, what changes the return, Excel file"],
           ]}
         />
       </>
@@ -292,6 +297,17 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           ]}
         />
         <FarmWakeFigure />
+        <H3>Cables and the substation</H3>
+        <P>
+          One cable carries only so much power, so turbines are split into circuits that each run back to the substation. The
+          page starts with a cable from every turbine and keeps joining turbines where that saves the most, until no circuit
+          can grow without passing the limit (the Esau&ndash;Williams method). The result is close to the shortest route, but not always the shortest.
+        </P>
+        <P>
+          The limits of 30 MW on land and 40 MW at sea are our assumptions for 33 and 66 kV cables. The substation starts where the farm needs
+          the least cable. Lines are straight, may cross, and ignore roads, slopes and the seabed. Moving the substation
+          doesn&rsquo;t change the wakes, so there is no need to simulate again.
+        </P>
         <WikiCallout variant="tip">
           Tighter spacing fits more nameplate capacity onto a given site but increases wake loss — the
           Wind Farm Design tab lets you feel that trade-off directly: pack turbines closer, re-simulate,
@@ -408,6 +424,93 @@ export const WIKI_ARTICLES: WikiArticle[] = [
           This is the same PyWake simulation as the results and the 2D wake map — the 3D view doesn&rsquo;t
           change the physics, only how the deficit field is displayed.
         </WikiCallout>
+      </>
+    ),
+  },
+  {
+    id: "w-finance",
+    title: "Costs and Returns",
+    tagline: "How the Financial page turns a farm design into an IRR.",
+    section: "Finance",
+    content: (
+      <>
+        <P>
+          PyWake gives the farm&rsquo;s yearly energy after wakes. It knows nothing about money, so the rest is
+          WindCatcher&rsquo;s own yearly cash flow: everything is built in year 0 and sold from year 1.
+        </P>
+        <H3>Energy sold</H3>
+        <WikiFormula tex="E_y = AEP\,(1-\ell)\,(1-z\,\sigma)\,(1-a)^{\,y-1}" caption="Energy sold in year y" />
+        <WikiVars
+          items={[
+            { symbol: "\\ell", desc: "Other losses: repairs, cables, dirty blades" },
+            { symbol: "\\sigma", desc: "Uncertainty of the yearly energy" },
+            { symbol: "z", desc: "0 for P50, 0.67 for P75, 1.28 for P90" },
+            { symbol: "a", desc: "Energy lost to ageing each year" },
+          ]}
+        />
+        <H3>Build and running cost</H3>
+        <P>
+          Both totals start from IRENA&rsquo;s averages for 2024, the same as on Wind Farm Design. NREL&rsquo;s reference wind farms
+          (2024 edition) give each part&rsquo;s share of the build cost. On land the build cost is adjusted for turbine size, and the split of
+          the running cost is our own estimate.
+        </P>
+        <WikiRefTable
+          head={["Part", "Grows with"]}
+          rows={[
+            ["Turbine, transport, foundation, installation, service", "Number of turbines"],
+            ["Cables between turbines", "Length of the circuits on the map"],
+            ["Roads (on land)", "Length of the shortest network between turbines, plus 7D to the road outside"],
+            ["Line to the grid (on land)", "Its length, at our own rough $150,000 per km"],
+            ["Export cables (at sea)", "Distance to shore, times one cable for every 300 MW"],
+            ["Substation, development, management, finance, insurance, sea lease", "MW"],
+            ["Land rent (on land)", "Area of the farm with its setback"],
+          ]}
+        />
+        <P>
+          Roads, cables and land match the average at 7 rotor diameters per turbine, which is our assumption. A wider farm
+          loses less to wakes but pays more here.
+        </P>
+        <H3>Farms at sea</H3>
+        <P>
+          IRENA&rsquo;s 2024 average at sea is $2,852 per kW to build and $102 per kW a year to run, against $1,041 and $38 here on land.
+          Foundations, subsea cables, the platform for the substation and work from ships make the difference. Turbines stand on the seabed down
+          to 60 m. In deeper water they float, which costs 36% more to build in NREL&rsquo;s study, but 20% less to run.
+        </P>
+        <WikiFormula tex="f = e^{\,0.0182\,(d-34)}" caption="What water depth d, in metres, does to the cost of fixed foundations and their installation" />
+        <P>
+          The formula is a fit to monopile prices by E. Rosenauer (University of Michigan, 2014) and is 1 at NREL&rsquo;s depth of 34 m. The
+          prices scatter widely, and an older European study found a steeper rise, so treat the effect of depth as rough. All turbine sizes
+          cost the same per kW at sea, because the size study covers land only.
+        </P>
+        <P>
+          A small farm near the coast can skip the platform: choose the substation on shore, and the circuits run straight to land.
+        </P>
+        <H3>Returns</H3>
+        <WikiFormula tex="0 = \sum_{y=0}^{N} \frac{CF_y}{(1+IRR)^y}" caption="The IRR is the yearly rate at which money out equals money back" />
+        <WikiRefTable
+          head={["Result", "Meaning"]}
+          rows={[
+            ["Project IRR", "Return on the whole build cost, as if there were no loan. Shown before and after tax"],
+            ["Owners' IRR", "Return on the owners' own money, after the loan payments and tax. Also called equity IRR"],
+            ["NPV", "What the project adds in today's money above the return you want, after tax"],
+            ["LCOE", "The flat price that covers all costs before tax, including inflation"],
+            ["Loan cover (DSCR)", "Cash of a year over that year's loan payment. Below 1, the farm can't pay"],
+          ]}
+        />
+        <P>
+          All money includes inflation, because Thailand&rsquo;s wind tariff stays at ฿3.1014 per kWh for 25 years while running
+          costs rise. Tax is paid on income less running cost, loan interest and an equal yearly write-off of the build cost.
+          Past losses lower later tax.
+        </P>
+        <WikiCallout variant="warn">
+          An early estimate, not financial advice. Left out: the line to the grid until you set it, taking a farm on land
+          down at the end, carbon credits, cash within a year, Thailand&rsquo;s 5-year limit on using past tax losses, and the
+          limit on the BOI tax holiday (up to the amount invested). Loan terms, losses and write-off time are our
+          assumptions.
+        </WikiCallout>
+        <P>
+          See also <WikiLink to="w-farm-optimizer">the farm optimizer</WikiLink> and <WikiLink to="/financial">Financial</WikiLink>.
+        </P>
       </>
     ),
   },

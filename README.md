@@ -11,10 +11,12 @@ produce in a year, then design a wind farm and see how much energy the wakes cos
 |---|---|
 | **Atlas** (home) | Where wind is strong and cheap in the world and in Thailand, why a little more wind makes much more energy, and how a farm's layout changes its wake loss |
 | **Single Turbine** | Wind rose and Weibull fit for any site, a turbine catalog or your own power curve, yearly energy and capacity factor, the wind and power through the year, and how other turbines would do there |
-| **Wind Farm Design** | Finds the cheapest turbine and the layout with the least land for a size in MW, on open land or inside a drawn site, with charts of what spacing, layout type and angle do. Up to 60 turbines on a grid or placed by hand, four wake models, wind and power through three real years, wake loss by turbine, month and direction, interactive wake map, and the same wakes as a 3D volume with flow streaks and section planes |
+| **Wind Farm Design** | Finds the cheapest turbine and the layout with the least land for a size in MW, on open land or inside a drawn site, with charts of what spacing, layout type and angle do. Onshore or offshore (fixed or floating). Up to 60 turbines on a grid or placed by hand, the substation and cable circuits on the map, four wake models, wind and power through three real years, wake loss by turbine, month and direction, interactive wake map, and the same wakes as a 3D volume with flow streaks and section planes |
+| **Financial** | Build cost (CAPEX), running cost (OPEX), project and owners' IRR, NPV, LCOE, payback and loan cover for the simulated farm on land or at sea, in dollars or baht, with what changes the return most and an Excel file with live formulas |
 | **Wiki** | The physics behind each number, with interactive figures |
 
 Single Turbine and Wind Farm Design are laid out as numbered steps. The site and turbine carry over between them.
+Financial reads the last farm simulation and keeps only the numbers you change.
 
 ![3D wake view](docs/wake-3d.png)
 
@@ -28,6 +30,7 @@ Browser (Next.js, TypeScript)            API (Flask, PyWake)
   saved turbines (localStorage)            /flow-map     wind speed at one height
                                            /flow-volume  wind speed in 3D
                                            /optimize/…   layout search, site limit, spacing study, improvement, model check
+                                           /export/…     financial workbook (.xlsx)
 ```
 
 The API keeps no user data. Designs and custom turbines stay in the visitor's browser.
@@ -72,6 +75,9 @@ Rerun `world` and `thailand` after changing the V80 or low-wind turbine. All thr
 **Vercel size:** the API's packages must stay under 500 MB unpacked. After changing `requirements.txt`, run
 `.venv/bin/python scripts/check_size.py` in `backend/`. It was 375 MB in December 2026. The Atlas files don't count towards it.
 
+**Financial model:** `lib/finance/cashflow.ts` and the Excel formulas in `backend/app/services/financial_workbook.py` must
+give the same numbers. After changing the model, run `npx vitest run lib/finance -u`, then the backend tests, which recalculate the workbook.
+
 **Checks:** `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and in `backend/`
 `.venv/bin/python -m pytest`.
 
@@ -105,8 +111,13 @@ the wind roses, and tells visitors when the limit is reached.
 - All turbines in a farm are the same type, on flat ground.
 - On a drawn site the farm size can be left blank. "The most" is then the largest farm under the wake loss limit, up to 60
   turbines, found to within about one turbine.
-- The optimizer's costs are estimates by turbine size for farms on land. It ignores terrain, roads, houses, noise and grid
+- The optimizer's costs are estimates by turbine size on land, and by water depth at sea. It ignores terrain, roads, houses, noise and grid
   connection, and the wind classes of the generic turbines are assumptions.
+
+- The Financial page is our own yearly model; PyWake has no cost functions. It starts from world average costs, Thailand's
+  wind tariff and assumed loan terms, and leaves out the grid line (until you set it) and, on land, removing the farm at the end.
+- Cables are straight lines in circuits up to a set power (`lib/cables.ts`). At sea, one water depth is used for the whole farm,
+  it is looked up only around Thailand, and the nearest coast is good to about 1 km. The effect of depth on cost is rough.
 
 ## Credits and terms
 

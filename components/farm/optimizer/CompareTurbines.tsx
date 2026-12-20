@@ -27,6 +27,7 @@ export function useDesigns() {
 export function CompareTurbines() {
   const { goal, setGoal, siteMode, foundWith, farm, ti } = useWindCatcherStore();
   const found = useDesigns();
+  const atSea = goal.depthM != null;
   if (!found) return null;
   const { designs, best, viewed } = found;
   const old = foundWith && (foundWith.wakeModel !== farm.wakeModel || foundWith.ti !== ti);
@@ -44,7 +45,11 @@ export function CompareTurbines() {
       </AnnotatedCard>
       <Ranking designs={designs} best={best} viewed={viewed} />
       <p className="text-xs text-ink-600">
-        {`${siteMode === "polygon" ? "The whole site gets the wind of its centre." : "The land is assumed to be free and open."} Hills, roads, houses and noise are not considered. Costs are estimates by turbine size for wind farms on land, not quotes. Building at sea costs far more.`}
+        {`${siteMode === "polygon" ? "The whole site gets the wind of its centre." : `The ${atSea ? "sea" : "land"} around the point is assumed to be free and open.`} ${
+          atSea
+            ? "Shipping lanes, reefs and fishing are not considered. Costs are averages for wind farms at sea at your water depth, the same per kW for every turbine size. The distance to shore counts on the Financial page."
+            : "Hills, roads, houses and noise are not considered. Costs are estimates by turbine size for wind farms on land, not quotes."
+        }`}
       </p>
     </div>
   );
@@ -135,14 +140,14 @@ function NothingFits({ designs }: { designs: Design[] }) {
   const { goal, siteMode } = useWindCatcherStore();
   const near = closest(designs);
   if (siteMode === "polygon" && siteAdvice(designs, null, goal)) return null;
-  const land = siteMode === "polygon" ? " on this land" : "";
+  const land = siteMode === "polygon" ? " on this site" : "";
   return (
     <AnnotatedCard accent="neutral" role="status">
       <p className="text-sm text-ink-900">
         {near
-          ? `No design keeps the wake loss under ${goal.lossLimit}%${land}. The closest is ${near.candidate.label}, at ${near.option!.lossPct.toFixed(1)}%.${goal.targetMw === null ? "" : " Accept more loss, build fewer MW or use more land."}`
+          ? `No design keeps the wake loss under ${goal.lossLimit}%${land}. The closest is ${near.candidate.label}, at ${near.option!.lossPct.toFixed(1)}%.${goal.targetMw === null ? "" : " Accept more loss, build fewer MW or use more space."}`
           : goal.targetMw !== null && designs.some((d) => d.problem === "noRoom")
-            ? `This land is too small for ${mwText(goal.targetMw)}, even with turbines 3 rotor diameters apart.`
+            ? `This site is too small for ${mwText(goal.targetMw)}, even with turbines 3 rotor diameters apart.`
             : "No turbine meets every rule. The table below says why."}
       </p>
     </AnnotatedCard>
@@ -162,7 +167,7 @@ function DesignCard({ design, best, designs }: { design: Design; best: Design | 
     ["Power cost", cents(design.cost), "per kWh"],
     ["Energy", design.netGwh.toFixed(design.netGwh < 100 ? 1 : 0), "GWh / yr"],
     ["Wake loss", option.lossPct.toFixed(1), "%"],
-    ["Land used", option.landKm2.toFixed(2), "km²"],
+    [goal.depthM != null ? "Sea area" : "Land used", option.landKm2.toFixed(2), "km²"],
     ["Capacity factor", design.cf.toFixed(1), "%"],
     ["Farm size", String(Number(search.mw.toFixed(1))), "MW"],
   ];

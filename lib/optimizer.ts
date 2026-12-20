@@ -4,6 +4,7 @@
 import { costFactor, DEFAULT_COSTS } from "./atlas/lcoe";
 import { buildCost, STUDIED } from "./atlas/turbineCost";
 import { distanceText } from "./distances";
+import { seaCapex, seaRatio, siteTypeOf } from "./siteType";
 import type { LayoutOption, LayoutPattern, SiteLimit, SpacingStudy, TurbineSearch, TurbineSelection, TurbineSpec, WindClass } from "./types";
 
 export type Goal = {
@@ -17,11 +18,14 @@ export type Goal = {
   maxRatio: number;
   /** Turbines left out of the search, by id. */
   excluded: string[];
-  /** Build cost of an average 2.5 MW turbine, $/kW; other sizes follow from it. */
+  /** Build cost, $/kW. On land that of a 2.5 MW turbine, and other sizes follow
+   * from it; at sea that of fixed foundations, and floating follows. */
   capex: number;
   om: number;
   rate: number;
   life: number;
+  /** Water depth, m. Null or missing on land. */
+  depthM?: number | null;
 };
 
 export const DEFAULT_GOAL: Goal & { targetMw: number } = {
@@ -87,8 +91,9 @@ export function chooseOption(options: LayoutOption[], lossLimit: number, fill = 
   return least(options.filter((o) => o.lossPct <= lossLimit), (o) => o.landKm2) ?? least(options, (o) => o.lossPct);
 }
 
-/** $/kW by size, rotor and tower, scaled to the user's average. */
-export function capexOf(spec: TurbineSpec, average: number): number {
+/** $/kW: on land by size, rotor and tower, at sea by water depth, scaled to the user's average. */
+export function capexOf(spec: TurbineSpec, { capex: average, depthM }: Pick<Goal, "capex" | "depthM">): number {
+  if (depthM != null) return seaCapex(average, depthM);
   const turbine = { id: "", name: "", diameter: spec.rotorDiameterM, hubHeight: spec.hubHeightM, powerKw: [spec.ratedKw] };
   return (buildCost(turbine, spec.hubHeightM) * average) / DEFAULT_COSTS.capex;
 }
@@ -118,11 +123,11 @@ export function design(c: Candidate, goal: Goal, drawn: boolean, pinned?: Layout
   return {
     id: c.id, candidate: c, option, problem, note, netGwh,
     cf: (100 * perKw) / 8760,
-    cost: option ? costFactor({ ...DEFAULT_COSTS, ...costsOf(goal), capex: capexOf(search.spec, goal.capex) }) / perKw : Infinity,
+    cost: option ? costFactor({ ...DEFAULT_COSTS, ...costsOf(goal), capex: capexOf(search.spec, goal) }) / perKw : Infinity,
   };
 }
 
-const costsOf = ({ om, rate, life }: Goal) => ({ om, rate, life });
+const costsOf = ({ om, rate, life, depthM }: Goal) => ({ om: om * seaRatio(siteTypeOf(depthM), "opex"), rate, life });
 
 /** Usable designs first; then cheapest power first, or most energy when the farm fills the site. */
 export function rank(candidates: Candidate[], goal: Goal, drawn: boolean): Design[] {
@@ -259,7 +264,7 @@ export function siteMost(candidates: Candidate[], goal: Goal): { pick: Most | nu
     // The loss is at most the limit; the exact one hardly changes the order.
     const loss = limit!.tried.find((t) => t.count === count)?.lossPct ?? goal.lossLimit;
     const perKw = (search.oneGwh * 1e6 * (1 - loss / 100)) / limit!.ratedKw;
-    const cost = costFactor({ ...DEFAULT_COSTS, ...costsOf(goal), capex: capexOf(search.spec, goal.capex) }) / perKw;
+    const cost = costFactor({ ...DEFAULT_COSTS, ...costsOf(goal), capex: capexOf(search.spec, goal) }) / perKw;
     return [{ candidate, count, mw: (count * limit!.ratedKw) / 1000, gwh: count * search.oneGwh * (1 - loss / 100), cost }];
   });
   const most = Math.max(0, ...farms.map((f) => f.gwh));

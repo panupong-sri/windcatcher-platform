@@ -64,7 +64,7 @@ describe("choosing a turbine", () => {
     expect(d.cf).toBeCloseTo((100 * d.netGwh * 1000) / (30 * 8760));
     expect(design(turbine("A", 6), goal({ capex: 2082 }), false).cost).toBeGreaterThan(1.5 * d.cost);
     const spec = d.candidate.search.spec;
-    expect(capexOf(spec, DEFAULT_GOAL.capex)).toBe(buildCost({ id: "", name: "", diameter: 110, hubHeight: 100, powerKw: [2500] }, 100));
+    expect(capexOf(spec, DEFAULT_GOAL)).toBe(buildCost({ id: "", name: "", diameter: 110, hubHeight: 100, powerKw: [2500] }, 100));
   });
 });
 

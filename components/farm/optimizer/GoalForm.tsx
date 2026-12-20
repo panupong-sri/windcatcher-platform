@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ApiClientError, listTurbinePresets } from "@/lib/apiClient";
 import { listCustomTurbines } from "@/lib/localTurbines";
 import { DEFAULT_GOAL } from "@/lib/optimizer";
+import { siteTypeOf, startsOf } from "@/lib/siteType";
 import { cancelSearch, startSearch, useSearch } from "@/lib/search";
 import { useWindCatcherStore } from "@/lib/store";
 import { LimitSlider, NumberField } from "./fields";
@@ -18,6 +19,8 @@ export function GoalForm() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const { entries, progress, error } = useSearch();
   const drawn = siteMode === "polygon";
+  const atSea = goal.depthM != null;
+  const floats = siteTypeOf(goal.depthM) === "floating";
 
   useEffect(() => {
     let gone = false;
@@ -79,14 +82,14 @@ export function GoalForm() {
             {siteMode === "point" && (
               <NumberField label="Longest side (× shortest side)" hint="Keeps the farm from becoming a strip kilometres long." value={goal.maxRatio} min={1} max={100} step={0.5} onChange={(maxRatio) => setGoal({ maxRatio })} />
             )}
-            <NumberField label="Turbulence intensity" hint="Assumed. Open land is often near 0.1." value={ti} min={0.03} max={0.3} step={0.01} onChange={setTi} />
+            <NumberField label="Turbulence intensity" hint={atSea ? "Assumed. The open sea is often near 0.06." : "Assumed. Open land is often near 0.1."} value={ti} min={0.03} max={0.3} step={0.01} onChange={setTi} />
             <WakeModelSelect value={farm.wakeModel} onChange={(wakeModel) => setFarm({ wakeModel })} />
-            <NumberField label="Build cost of a 2.5 MW turbine ($/kW)" hint="Other sizes, rotors and towers follow from it." value={goal.capex} min={200} max={10000} step={50} onChange={(capex) => setGoal({ capex })} />
-            <NumberField label="Running cost ($/kW a year)" value={goal.om} min={0} max={500} onChange={(om) => setGoal({ om })} />
+            <NumberField label={atSea ? "Build cost with fixed foundations ($/kW)" : "Build cost of a 2.5 MW turbine ($/kW)"} hint={atSea ? `World average at sea. The page adjusts it for ${floats ? "floating platforms" : "water depth"}.` : "Other sizes, rotors and towers follow from it."} value={goal.capex} min={200} max={10000} step={50} onChange={(capex) => setGoal({ capex })} />
+            <NumberField label="Running cost ($/kW a year)" hint={floats ? "For fixed foundations. The page takes off 20% for floating ones, as in NREL's study." : undefined} value={goal.om} min={0} max={500} onChange={(om) => setGoal({ om })} />
             <NumberField label="Discount rate above inflation (%)" value={goal.rate} min={0} max={30} step={0.5} onChange={(rate) => setGoal({ rate })} />
             <NumberField label="Lifetime (years)" value={goal.life} min={5} max={50} onChange={(life) => setGoal({ life })} />
           </div>
-          <Button type="button" size="sm" variant="outline" onClick={() => { const { targetMw, lossLimit, ...rest } = DEFAULT_GOAL; void targetMw; void lossLimit; setGoal(rest); setTi(0.1); }}>
+          <Button type="button" size="sm" variant="outline" onClick={() => { const { targetMw, lossLimit, ...rest } = DEFAULT_GOAL; void targetMw; void lossLimit; const { capex, om, ti: calm } = startsOf(goal.depthM); setGoal({ ...rest, capex, om }); setTi(calm); }}>
             Reset assumptions
           </Button>
         </div>

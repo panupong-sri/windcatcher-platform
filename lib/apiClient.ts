@@ -134,4 +134,17 @@ export function checkModels(params: OptimizerCase & { layout: LayoutPoint[] }, s
   return post<ModelCheck>("/optimize/check", params, signal);
 }
 
+/** The financial workbook as a file. */
+export async function downloadFinances(payload: unknown): Promise<Blob> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}/export/financial`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  } catch {
+    throw new ApiClientError(API_UNREACHABLE);
+  }
+  if (res.ok) return res.blob();
+  const body = (await res.json().catch(() => null)) as ApiError | null;
+  throw new ApiClientError(body?.error ?? API_UNREACHABLE);
+}
+
 export { ApiClientError };

@@ -70,6 +70,27 @@ const SOURCES: Source[] = [
     terms: "Single figures quoted",
   },
   {
+    name: "NREL, Cost of Wind Energy Review: 2024 Edition",
+    href: "https://docs.nlr.gov/docs/fy25osti/91775.pdf",
+    used: "Each part's share of the build cost on the Financial page, and of the running cost at sea. How much more floating farms cost.",
+    changed: "Only the shares are used, from US farms with 3.3 MW turbines on land and 12 MW at sea. The totals come from IRENA.",
+    terms: "Single figures quoted",
+  },
+  {
+    name: "Rosenauer (2014), Investment costs of offshore wind turbines, University of Michigan",
+    href: "https://css.umich.edu/sites/default/files/css_doc/CSS14-27.pdf",
+    used: "How the cost of fixed foundations at sea grows with water depth.",
+    changed: "Only the slope of its monopile trend is used. It fits the prices loosely, and installation is taken to follow the same slope.",
+    terms: "Single figures quoted",
+  },
+  {
+    name: "Thailand's wind tariff for 2022 to 2030, Watson Farley & Williams",
+    href: "https://www.wfw.com/articles/thailands-5-gw-renewable-ppa-fit-scheme-2022-2030/",
+    used: "Starting price on the Financial page: ฿3.1014 per kWh for 25 years.",
+    changed: "None.",
+    terms: "Single figures quoted",
+  },
+  {
     name: "Deutsche WindGuard (2025), Kostensituation der Windenergie an Land",
     href: "https://www.windguard.de/files/cto_layout/img/unternehmen/veroeffentlichungen/2025/Kostensituation%20der%20Windenergie%20an%20Land%20%E2%80%93%20Stand%202025.pdf",
     used: "How build cost changes with rotor and tower, and German prices by size.",
@@ -128,7 +149,7 @@ const SOURCES: Source[] = [
   {
     name: "ETOPO 2022, NOAA National Centers for Environmental Information",
     href: "https://doi.org/10.25921/fd45-gt74",
-    used: "Water depth around Thailand and at Horns Rev.",
+    used: "Water depth around Thailand and at Horns Rev. Starting depth on Wind Farm Design.",
     changed: "Averaged into map squares from points about 1.9 km apart.",
     terms: "Free to use and share. Not for legal use or navigation",
   },

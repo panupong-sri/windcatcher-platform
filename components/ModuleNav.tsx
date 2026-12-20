@@ -9,6 +9,7 @@ const PANELS = [
   { href: "/", label: "Atlas" },
   { href: "/turbine", label: "Single Turbine" },
   { href: "/farm", label: "Wind Farm Design" },
+  { href: "/financial", label: "Financial" },
   { href: "/wiki", label: "Wiki" },
 ];
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import { Grid3x3, Minus, Move, Plus, Ruler, Trash2 } from "lucide-react";
+import { Cable, Grid3x3, Minus, Move, Plus, Ruler, Trash2 } from "lucide-react";
 import { AnnotatedCard, AnnotationLabel } from "@/components/ui/blueprint";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +11,12 @@ import { cn } from "@/lib/utils";
 import { generateGrid, type GridParams } from "@/lib/layoutGrid";
 import { between, distanceText, MIN_SPACING_D, toEdge, tooClose } from "@/lib/distances";
 import { inside } from "@/lib/sitePolygon";
+import type { CableChoice } from "@/lib/cables";
+import { useWindCatcherStore } from "@/lib/store";
+import { useCables } from "@/lib/useCables";
 import type { LayoutPoint, Location } from "@/lib/types";
+import { CablePanel } from "./CablePanel";
+import type { MapTool } from "./LayoutMap";
 
 /** Leaflet needs `window`, so the map never renders on the server. */
 const LayoutMap = dynamic(() => import("./LayoutMap").then((m) => m.LayoutMap), {
@@ -62,7 +67,17 @@ export function LayoutDesigner({
   /** Offer the grid generator. Off when the optimizer has placed the turbines. */
   showGrid?: boolean;
 }) {
-  const [tool, setTool] = useState<"select" | "add" | "remove">("select");
+  const [tool, setTool] = useState<MapTool>("select");
+  const [showCables, setShowCables] = useState(true);
+  // Where a cable marker is while it is dragged. Saved when it is let go.
+  const [moving, setMoving] = useState<Partial<CableChoice> | null>(null);
+  const cables = useCables(moving);
+  const { setCables, goal } = useWindCatcherStore();
+  const atSea = goal.depthM != null;
+  const place = (choice: Partial<CableChoice>, done: boolean) => {
+    setMoving(done ? null : choice);
+    if (done) setCables(choice);
+  };
   const [measuring, setMeasuring] = useState(false);
   const [pick, setPick] = useState<number | null>(null);
   const [hidden, setHidden] = useState(0);
@@ -156,6 +171,20 @@ export function LayoutDesigner({
         </button>
         <button
           type="button"
+          aria-pressed={showCables}
+          onClick={() => {
+            setShowCables(!showCables);
+            if (tool === "grid") setTool("select");
+          }}
+          className={cn(
+            "flex items-center gap-1 border px-2 py-1 text-xs",
+            showCables ? "border-blueprint-600 bg-blueprint-50 text-blueprint-600" : "border-paper-200 text-ink-600"
+          )}
+        >
+          <Cable className="h-3 w-3" /> {`Cables ${showCables ? "on" : "off"}`}
+        </button>
+        <button
+          type="button"
           onClick={() => onLayoutChange([])}
           className="ml-auto flex items-center gap-1 text-xs text-ink-600 hover:text-negative"
         >
@@ -172,6 +201,13 @@ export function LayoutDesigner({
         flagged={layout.map((_, i) => outside[i] || close[i])}
         measuring={measuring}
         picked={picked}
+        cables={showCables ? cables : null}
+        gridName={atSea && cables?.exports ? "Landing point of the export cable" : "Grid connection"}
+        onSubstation={(substation, done) => place({ substation }, done)}
+        onGrid={(at, done) => {
+          place({ grid: { at } }, done);
+          if (done) setTool("select");
+        }}
         onMove={(id, to) => onLayoutChange(layout.map((p, i) => (i === id ? to : p)))}
         onAdd={(at) => layout.length < MAX_TURBINES && onLayoutChange([...layout, at])}
         onRemove={handleDelete}
@@ -189,6 +225,7 @@ export function LayoutDesigner({
           {`In red: ${warnings.map((w) => `${w.n} ${w.n === 1 ? "turbine" : "turbines"} ${w.text}`).join(", and ")}. You can still simulate this layout.`}
         </p>
       )}
+      {showCables && cables && <CablePanel plan={cables} placing={tool === "grid"} onPlace={() => setTool(tool === "grid" ? "select" : "grid")} />}
       <p className="text-xs text-ink-500">Use Remove, or double-click a turbine, to take it away. Circles show the rotors at true size.</p>
     </AnnotatedCard>
   );

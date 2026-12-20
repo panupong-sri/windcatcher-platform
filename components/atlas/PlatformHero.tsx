@@ -58,6 +58,19 @@ function FarmArt() {
   );
 }
 
+function FinancialArt() {
+  return (
+    <>
+      <path d="M10 46 H184" stroke={LINE} strokeWidth="1.5" />
+      <rect x="16" y="46" width="14" height="26" fill={BLUE} />
+      {[10, 13, 16, 18, 20, 22, 24].map((h, i) => (
+        <rect key={h} x={40 + i * 20} y={46 - h} width="14" height={h} fill={TEAL} fillOpacity="0.45" />
+      ))}
+      <path d="M23 70 C70 62 104 40 178 10" fill="none" stroke={MINT} strokeWidth="2" strokeLinecap="round" />
+    </>
+  );
+}
+
 function WikiArt() {
   return (
     <>
@@ -82,6 +95,13 @@ const CARDS = [
     text: "Lay out up to 60 turbines, see how much energy the wakes cost, then look around them in 3D.",
     action: "Design a farm",
     Art: FarmArt,
+  },
+  {
+    href: "/financial",
+    title: "Financial",
+    text: "Turn your farm into a build cost, a running cost and a return, then take the sheets to Excel.",
+    action: "Work out the returns",
+    Art: FinancialArt,
   },
   {
     href: "/wiki",
@@ -120,14 +140,14 @@ export function PlatformHero() {
           </div>
         </div>
 
-        <ul className="mt-8 grid grid-cols-1 gap-3 md:grid-cols-3">
+        <ul className="mt-8 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
           {CARDS.map(({ href, title, text, action, Art }) => (
             <li key={href} className="min-w-0">
               <Link
                 href={href}
                 className="group flex h-full gap-4 border border-night-700 bg-night-900 p-4 transition-colors hover:border-wind-500 md:flex-col md:gap-3 focus-visible:outline-2 focus-visible:outline-wind-300"
               >
-                <svg viewBox="0 0 192 80" aria-hidden className="h-auto w-24 shrink-0 self-start sm:w-48">
+                <svg viewBox="0 0 192 80" aria-hidden className="h-auto w-24 shrink-0 self-start sm:w-48 md:max-w-full">
                   <Art />
                 </svg>
                 <div className="flex min-w-0 flex-1 flex-col">

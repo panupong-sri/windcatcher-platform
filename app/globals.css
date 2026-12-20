@@ -285,6 +285,34 @@
   text-align: center;
   white-space: nowrap;
 }
+.circuit-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 18px;
+  padding: 0 3px;
+  border: 2px solid;
+  border-radius: 9px;
+  background: #fff;
+  color: #17202b;
+  font: 600 11px/14px var(--font-sans, sans-serif);
+  text-align: center;
+}
+.post-handle {
+  touch-action: none;
+}
+.post-handle span {
+  position: absolute;
+  inset: 8px;
+  border: 2px solid #fff;
+  background: #17202b;
+  box-shadow: 0 0 0 1px #17202b;
+}
+.post-grid span {
+  border-radius: 50%;
+  border-color: #17202b;
+  background: #fff;
+  box-shadow: 0 0 0 2px #fff;
+}
 .turbine-handle {
   touch-action: none;
 }

@@ -190,12 +190,16 @@ the wind roses, and tells visitors when the limit is reached.
 
 ## Credits and terms
 
-[Weather data by Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
-from ECMWF's IFS weather model and extrapolated to hub height. The Atlas's day and night charts use Copernicus ERA5. Simulation and example turbines by
-[PyWake](https://topfarm.pages.windenergy.dtu.dk/PyWake/), DTU Wind. Licences of the software and typefaces are in
-`public/licenses.txt`.
+**Platform:** designed and developed by [panupong-sri](https://github.com/panupong-sri). © 2026, [MIT License](LICENSE).
 
-Atlas maps: information obtained from the [Global Wind Atlas version 4.0](https://globalwindatlas.info)
+**Simulation engine:** [PyWake](https://topfarm.pages.windenergy.dtu.dk/PyWake/) by DTU Wind, Technical University of Denmark, which also
+provides the example turbines. Cite it as Pedersen, M.M., et al. (2023), *PyWake: An open-source wind farm simulation tool*,
+[doi:10.5281/zenodo.6806136](https://doi.org/10.5281/zenodo.6806136).
+
+**Wind data:** [Weather data by Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+from ECMWF's IFS weather model and extrapolated to hub height. The Atlas's day and night charts use Copernicus ERA5.
+
+**Atlas maps:** information obtained from the [Global Wind Atlas version 4.0](https://globalwindatlas.info)
 ([dataset](https://doi.org/10.11583/DTU.28955267), CC BY 4.0), a free, web-based application developed, owned and
 operated by the Technical University of Denmark (DTU), released in partnership with the World Bank Group, using data
 provided by Vortex and funding from ESMAP. Months from [NASA POWER](https://power.larc.nasa.gov/), costs from
@@ -206,11 +210,10 @@ provided by Vortex and funding from ESMAP. Months from [NASA POWER](https://powe
 Wind farm positions in `public/atlas/farms.json`: [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
+Licences of the software and typefaces are in `public/licenses.txt`.
+
 If you publish your own copy:
 
-- Keep the OpenStreetMap credit, and share changes to `farms.json` under the same licence.
-- Keep the Global Wind Atlas credit, and don't use DTU's logo or suggest that DTU endorses your copy.
-- Keep the PyWake credit and the Open-Meteo link and licence in the footer.
+- Keep the credits above, including the platform developer's copyright and licence.
+- Share changes to `farms.json` under the same licence (ODbL).
 - MapTiler's free plan is for non-commercial sites only. Keep its credit and logo on the map.
-
-MIT License

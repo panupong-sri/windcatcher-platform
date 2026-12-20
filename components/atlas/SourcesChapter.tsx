@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { DEFAULT_COSTS } from "@/lib/atlas/lcoe";
 import { useLabStore } from "@/lib/atlas/store";
+import { SEA_2024 } from "@/lib/atlas/sea";
 import { HIGHEST_HUB } from "@/lib/atlas/wind";
 import { cn } from "@/lib/utils";
 import { ChapterIntro } from "./ui";
@@ -21,8 +22,8 @@ const SOURCES: Source[] = [
   {
     name: "Global Wind Atlas 4, Technical University of Denmark (DTU)",
     href: "https://doi.org/10.11583/DTU.28955267",
-    used: "Wind and air density behind both maps, and the strength of the wind at Huai Bong in every later chapter. Terrain height and steepness in Thailand, and the steep land marks.",
-    changed: "Sea and large lakes left out, averaged into map cells, and turned into energy with this app's power curves.",
+    used: "Wind and air density behind the land and sea maps, and the strength of the wind at Huai Bong and Horns Rev in every chapter. Terrain height and steepness in Thailand, and the steep land marks.",
+    changed: "Sea and large lakes left out of the land maps, averaged into map cells, and turned into energy with this app's power curves.",
     terms: (
       <>
         {CC_BY}. Method: <Out href="https://doi.org/10.1175/BAMS-D-21-0075.1">Davis et al., 2023</Out>
@@ -39,8 +40,8 @@ const SOURCES: Source[] = [
   {
     name: "Weather data by Open-Meteo.com",
     href: "https://open-meteo.com/",
-    used: "Wind at Horns Rev, the directions and timing at Huai Bong, and any site in the simulator: ECMWF's IFS weather model, 9 km grid, 2021 to 2023. Day and night at eight places: Copernicus ERA5 reanalysis, 2014 to 2023.",
-    changed: "At Huai Bong every speed is raised by the same share, so its average matches the Global Wind Atlas. Summarised into 16 directions at 70 m for the farm, and into mean speed, steadiness and shear at 100 m for the Wind lab. For day and night, averaged by month and hour. For the Wind lab's months and clock, every hour at 100 m, rounded to 0.15 m/s.",
+    used: "Directions and timing of the wind at Huai Bong and Horns Rev, and any site in the simulator: ECMWF's IFS weather model, 9 km grid, 2021 to 2023. Day and night at eight places: Copernicus ERA5 reanalysis, 2014 to 2023.",
+    changed: "At each place every speed is raised by the same share, so its average matches the Global Wind Atlas. Summarised into 16 directions at 70 m for the farm, and into mean speed, steadiness and shear at 100 m for the Wind lab. For day and night, averaged by month and hour. For the Wind lab's months and clock, every hour at 100 m, rounded to 0.15 m/s.",
     terms: CC_BY,
   },
   {
@@ -57,7 +58,7 @@ const SOURCES: Source[] = [
   {
     name: "IRENA (2025), Renewable Power Generation Costs in 2024",
     href: "https://www.irena.org/Publications/2025/Jun/Renewable-Power-Generation-Costs-in-2024",
-    used: "Starting values for build cost, running cost and discount rate.",
+    used: "Starting values for build cost, running cost and discount rate, on land and at sea.",
     changed: "One world figure is used for every country. Real costs differ.",
     terms: "© IRENA 2025. Single figures quoted",
   },
@@ -125,6 +126,13 @@ const SOURCES: Source[] = [
     terms: "Single figures quoted",
   },
   {
+    name: "ETOPO 2022, NOAA National Centers for Environmental Information",
+    href: "https://doi.org/10.25921/fd45-gt74",
+    used: "Water depth around Thailand and at Horns Rev.",
+    changed: "Averaged into map squares from points about 1.9 km apart.",
+    terms: "Free to use and share. Not for legal use or navigation",
+  },
+  {
     name: "Natural Earth",
     href: "https://www.naturalearthdata.com/",
     used: "Land, lakes, glaciers, and country and province outlines.",
@@ -172,6 +180,18 @@ const GROUPS: { title: string; rows: Row[] }[] = [
       ["Land left out", "Sea, large lakes, and cells that are mostly ice sheet or glacier.", "choice"],
       ["Steep land", "Marked where more than 5% of the slopes nearby are steep. DTU advises caution there.", "source"],
       ["Land areas in Thailand", "Counted from map points, so they are rounded.", "choice"],
+    ],
+  },
+  {
+    title: "Wind at sea",
+    rows: [
+      ["Squares", "0.05° or about 5.5 km, at least 90% sea, up to 200 km from shore. Each belongs to the nearest coast, which is not a legal border.", "choice"],
+      ["Depth limit", "50 m for fixed foundations, the limit the World Bank uses in its studies of wind at sea.", "source"],
+      ["Best shallow water", "The windiest square up to 50 m deep and at least 10 km from shore.", "choice"],
+      ["Build cost", `$${SEA_2024.capex.toLocaleString("en-US")} per kW, IRENA's 2024 world average for wind at sea.`, "adjustable"],
+      ["Running cost", `$${SEA_2024.om} per kW a year, IRENA's 2024 world average.`, "source"],
+      ["Interest, lifetime and losses", "The same as on land.", "choice"],
+      ["Turbine", "The same machine with a 100 m hub in all three places. Farms at sea now use much bigger ones.", "choice"],
     ],
   },
   {
@@ -253,6 +273,7 @@ const LIMITS = [
   "The Wind lab's months and clock use the same growth with height all day, so a hub far from 100 m misses part of the change between day and night. Three years is a short record. Their total can differ slightly from the lab's capacity factor, which uses a smooth curve of wind speeds.",
   "The wake models assume flat ground and the same wind across the whole farm, and are least reliable closer than about 3 diameters. The spread between the four is a guide to the uncertainty, not its full size.",
   "The simulator steps by 5° and 1 m/s, so its wake losses can differ from this page by a few tenths of a point.",
+  "Build cost at sea is one world average for every depth and distance. A first farm in Thailand would probably cost more, and typhoon-proof designs are not considered. With these costs our method gives 8.3¢ per kWh at IRENA's average capacity factor, against the 7.9¢ it reports.",
   "The check against real farms uses generic power curves for each turbine size, and wind from 2008 to 2017, not the years reported.",
   "For Chaiyaphum, the Asian Development Bank gives “over 120 GWh” for each year and 325 GWh in total. We read that total as 2017 to June 2019, the period of its CO₂ figure. Over three full years it would be lower.",
   "The DTU 10 MW is a research design for use at sea. On land it only shows the effect of size, because roads and transport may rule it out. The V52's 44 m tower is short by today's standards.",

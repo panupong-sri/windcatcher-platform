@@ -212,7 +212,7 @@ function Thailand({ data, extra, farms, outline }: LoadedThailand) {
         windy land in Tak and Prachuap is mountain. The windiest 10% means the windiest tenth of each 5 km cell here and of each 110 km cell on the world map,
         so the two maps can differ.
       </p>
-      <ChapterEnd next="wind-lab" title="What can one turbine make?">{thailandEnding(data, farms)}</ChapterEnd>
+      <ChapterEnd next="sea" title="Is the sea better?">{thailandEnding(data)}</ChapterEnd>
     </>
   );
 }

@@ -287,9 +287,20 @@ def test_hours_match_the_wind_lab():
         assert p['k'] == pytest.approx(lab['k'], abs=0.02)
 
 
-def test_huai_bong_has_the_wind_of_the_map():
-    rose = ROSES['huaibong']
+SEA = json.loads((ROOT / 'public/atlas/sea.json').read_text())
+
+
+def test_sea_file_matches_the_turbines_and_the_map():
+    assert SEA['probe'] == atlas.world_probe()
     farm = next(f for f in json.loads((ROOT / 'public/atlas/farms.json').read_text())['farms'] if f['name'] == 'Huai Bong')
+    assert SEA['places']['huaibong']['ws'] == pytest.approx(farm['ws'], abs=0.03)
+    assert (ROOT / 'public/atlas/sea.json').stat().st_size < 200_000
+
+
+@pytest.mark.parametrize('place', ['huaibong', 'hornsrev'])
+def test_places_have_the_wind_of_the_map(place):
+    rose = ROSES[place]
+    farm = SEA['places'][place]
     assert rose['at100']['mean'] == farm['ws'] > rose['model']
     mean = sum(s['freqPct'] * s['weibullA'] * math.gamma(1 + 1 / s['weibullK']) for s in rose['sectors']) / sum(s['freqPct'] for s in rose['sectors'])
     assert mean * (100 / rose['height']) ** rose['at100']['shear'] == pytest.approx(farm['ws'], rel=0.02)

@@ -186,7 +186,7 @@ function World({ data, finance, outline }: LoadedWorld) {
       />
       <p className="mt-4 max-w-3xl text-xs leading-relaxed text-haze-400">
         This compares regions. It is not a site estimate: it ignores grid, roads, cities, protected land and whether a place can be built on at
-        all. It covers land only, not wind at sea.
+        all. It covers land only. The seas around Thailand have their own chapter.
       </p>
       <ChapterEnd next="thailand" title="Where is Thailand windy?">{worldEnding(countries, costs)}</ChapterEnd>
     </>

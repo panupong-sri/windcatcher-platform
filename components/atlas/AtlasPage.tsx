@@ -7,6 +7,7 @@ import { PlatformHero } from "./PlatformHero";
 import { LayoutChapter } from "./layout/LayoutChapter";
 import { ThailandChapter } from "./maps/ThailandChapter";
 import { WorldChapter } from "./maps/WorldChapter";
+import { SeaChapter } from "./sea/SeaChapter";
 import { SizesChapter } from "./sizes/SizesChapter";
 import { SourcesChapter } from "./SourcesChapter";
 import { SummaryChapter } from "./summary/SummaryChapter";
@@ -15,6 +16,7 @@ import { WindChapter } from "./wind/WindChapter";
 const CHAPTERS: [id: string, name: string][] = [
   ["world", "World"],
   ["thailand", "Thailand"],
+  ["sea", "Sea"],
   ["wind-lab", "One turbine"],
   ["layout", "Layout and wakes"],
   ["sizes", "One big or many small"],
@@ -34,7 +36,7 @@ export function AtlasPage() {
           Wind Atlas
         </h2>
         <p className="mt-3 max-w-2xl text-base leading-relaxed text-haze-300">
-          Where is wind power cheap, and why there? Start with the world and zoom in on Thailand. Then put up one turbine, build a farm where
+          Where is wind power cheap, and why there? Start with the world and zoom in on Thailand and its seas. Then put up one turbine, build a farm where
           turbines take wind from each other, and find out which choice changes the cost most.
         </p>
       </div>
@@ -43,6 +45,7 @@ export function AtlasPage() {
         <>
           <WorldChapter />
           <ThailandChapter />
+          <SeaChapter />
           <WindChapter file={data.turbines} roses={data.roses} />
           <LayoutChapter farm={data.farm} roses={data.roses} />
           <SizesChapter file={data.turbines} roses={data.roses} />

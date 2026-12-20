@@ -5,6 +5,7 @@ import type { GeometryCollection, Topology } from "topojson-specification";
 import type { Daily } from "./daily";
 import type { Finance, World } from "./maps";
 import { withMonths, type Farms, type ThailandFile } from "./thailand";
+import { unpackSea, type SeaFile } from "./sea";
 import type { SizeFile } from "./sizes";
 import { json } from "./useFarm";
 import { unpackHours, type HoursFile } from "./windYear";
@@ -54,6 +55,12 @@ export const loadThailand = once(async () => {
   return { data: withMonths(file), extra: money.extra.THA, farms, outline: { land: feature(shapes, all) as FeatureCollection, borders } };
 });
 export type LoadedThailand = Awaited<ReturnType<typeof loadThailand>>;
+
+export const loadSea = once(async () => {
+  const [file, thailand, shapes] = await Promise.all([json<SeaFile>("sea.json"), loadThailand(), import("world-atlas/countries-50m.json")]);
+  return { ...thailand, sea: unpackSea(file), coast: outline((shapes.default ?? shapes) as unknown as Topology).land };
+});
+export type LoadedSea = Awaited<ReturnType<typeof loadSea>>;
 
 /** Loads map data once its chapter is close to the screen. */
 export function useNearby<T>(load: () => Promise<T>): [(el: HTMLElement | null) => (() => void) | void, T | null, boolean] {

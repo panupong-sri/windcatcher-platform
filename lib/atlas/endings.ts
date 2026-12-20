@@ -3,7 +3,7 @@ import { extremes } from "./layout";
 import type { Costs } from "./lcoe";
 import { delivered, LARGE, LAYERS, type Country } from "./maps";
 import { costsOf, farmName, kwhCost, type Result } from "./sizes";
-import type { Farms, Thailand } from "./thailand";
+import type { Thailand } from "./thailand";
 
 const pct = (v: number) => LAYERS.cf.format(v);
 
@@ -14,10 +14,8 @@ export function worldEnding(countries: Country[], costs: Costs): string {
   return `On its windiest land Thailand gets ${net(thai)} from a V80, against ${net(order[0])} in ${order[0].name}. But that is an average of the whole country, and a few places do much better.`;
 }
 
-export function thailandEnding({ country }: Thailand, { farms }: Farms): string {
-  const farm = farms.find((f) => f.name === "Huai Bong")!;
-  return `Only ${((100 * country.windy["6"]) / country.km2).toFixed(1)}% of Thailand averages 6 m/s or more. Huai Bong, with ${farm.turbines} turbines, stands on some of that land, with an average wind of ${farm.ws.toFixed(1)} m/s.`;
-}
+export const thailandEnding = ({ country }: Thailand): string =>
+  `Only ${((100 * country.windy["6"]) / country.km2).toFixed(1)}% of Thai land averages 6 m/s or more, and much of it is hard to build on. The sea is open and empty, so perhaps the wind is better there.`;
 
 export const labEnding = (cf: number, gwh: number) =>
   `With these settings one turbine averages ${pct(cf)} of full power and makes ${gwh.toFixed(1)} GWh a year. That is with nothing standing in front of it.`;

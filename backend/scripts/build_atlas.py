@@ -3,16 +3,17 @@
     .venv/bin/python scripts/build_atlas.py layouts   # PyWake runs, no internet
     .venv/bin/python scripts/build_atlas.py sizes     # PyWake runs, no internet
     .venv/bin/python scripts/build_atlas.py turbines  # preset power curves
-    .venv/bin/python scripts/build_atlas.py roses     # wind roses from Open-Meteo, after farms
+    .venv/bin/python scripts/build_atlas.py roses     # wind roses from Open-Meteo, after sea
     .venv/bin/python scripts/build_atlas.py daily     # day and night from Open-Meteo, 5 minutes
     .venv/bin/python scripts/build_atlas.py hours     # three years of hours from Open-Meteo
     .venv/bin/python scripts/build_atlas.py world     # reads about 3 GB, stores 1 MB
     .venv/bin/python scripts/build_atlas.py thailand  # reads about 0.2 GB, stores 3 MB
     .venv/bin/python scripts/build_atlas.py farms     # real Thai wind farms
+    .venv/bin/python scripts/build_atlas.py sea       # seas around Thailand, after farms
 
 Rerun `layouts` and `sizes` after changing a wake model or the turbine presets, and
-`turbines`, `daily`, `world` and `thailand` after changing the presets;
-tests/test_atlas.py fails while a file is out of date. The last three need requirements-dev.txt.
+`turbines`, `daily`, `world`, `thailand` and `sea` after changing the presets;
+tests/test_atlas.py fails while a file is out of date. The last four need requirements-dev.txt.
 """
 import argparse
 import base64
@@ -214,13 +215,11 @@ SITES = {
 }
 
 
-# Places whose strength comes from the Thailand map, by their farm in farms.json.
-MAPPED = {'huaibong': 'Huai Bong'}
 
 
 def at_map_level(rose, mean):
     """The same rose with the map's mean wind at 100 m. The weather model's 9 km
-    grid smooths ridges out, so it keeps only the directions, the steadiness,
+    grid smooths ridges out, for example, so it keeps only the directions, the steadiness,
     the growth with height and the timing."""
     model = rose.get('model', rose['at100']['mean'])
     factor = mean / rose['at100']['mean']
@@ -229,8 +228,8 @@ def at_map_level(rose, mean):
 
 
 def map_level(roses):
-    farms = {f['name']: f['ws'] for f in json.loads((OUT / 'farms.json').read_text())['farms']}
-    return [at_map_level(r, farms[MAPPED[r['id']]]) if r['id'] in MAPPED else r for r in roses]
+    places = json.loads((OUT / 'sea.json').read_text())['places']
+    return [at_map_level(r, places[r['id']]['ws']) if r['id'] in places else r for r in roses]
 
 
 def build_roses():
@@ -356,6 +355,12 @@ def build_farms():
     write('farms.json', thailand.farms(generic_curve))
 
 
+def build_sea():
+    import sea
+    turbines = json.loads((OUT / 'farms.json').read_text())['turbines']
+    write('sea.json', {**sea.build(map_curves(sea.TURBINES), turbines), 'probe': world_probe()})
+
+
 def world_probe():
     """Capacity factor of each map turbine in one fixed wind, %."""
     import world
@@ -366,7 +371,7 @@ def world_probe():
 
 if __name__ == '__main__':
     builders = {'layouts': build_layouts, 'sizes': build_sizes, 'turbines': build_turbines, 'roses': build_roses, 'daily': build_daily, 'hours': build_hours, 'world': build_world,
-                'thailand': build_thailand, 'farms': build_farms}
+                'thailand': build_thailand, 'farms': build_farms, 'sea': build_sea}
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('what', choices=list(builders))
     builders[parser.parse_args().what]()

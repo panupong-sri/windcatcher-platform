@@ -43,12 +43,11 @@ it("keeps the starting farm inside every bar, and sorts by effect", () => {
 it("writes whole sentences", () => {
   const rows = compare(read("sizes.json"), file, rose, { mw: 10, density: 5, tower: "own", model: "NOJ" });
   const all = [
-    texts(), texts({ ...DEFAULT_COSTS, capex: 3001, rate: 12 }), thailandEnding(data, read("farms.json")), labEnding(21.4, 3.7),
+    texts(), texts({ ...DEFAULT_COSTS, capex: 3001, rate: 12 }), thailandEnding(data), labEnding(21.4, 3.7),
     layoutEnding(curve, 16), sizesEnding(rows, 10, costsOf(rows, "size")),
   ];
   for (const t of all) {
     expect(t).toMatch(/[.?]$/);
     expect(t).not.toMatch(/NaN|undefined|Infinity/);
   }
-  console.log(all.join("\n"));
 });

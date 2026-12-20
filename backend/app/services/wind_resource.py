@@ -70,7 +70,7 @@ def _request(lat, lon, start_date, end_date):
                   'temperature_2m,surface_pressure',
         'wind_speed_unit': 'ms',
         'timezone': 'UTC',
-    }, timeout=30)
+    }, timeout=(10, 90))  # Open-Meteo can take over 30 s; vercel.json stops the API at 120 s
 
 
 def _shear_extrapolate(ws10, ws100, target_height):
